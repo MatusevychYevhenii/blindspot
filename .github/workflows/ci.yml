@@ -56,12 +56,14 @@ jobs:
       - name: Updater test (local feed)
         run: npx electron tests/e2e/updater.js
 
-      - name: Keep the overlay screenshot
+      - name: Keep the screenshots
         if: success() || failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: overlay-screenshot
-          path: ${{ runner.temp }}/overlay.png
+          name: screenshots
+          path: |
+            ${{ runner.temp }}/overlay.png
+            ${{ runner.temp }}/settings.png
           if-no-files-found: ignore
           retention-days: 3
 

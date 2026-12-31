@@ -1,6 +1,7 @@
 // Логіка settings-вікна. Зчитує конфіг через bridge, прив'язує input-и,
 // відправляє patch при кожній зміні (live-apply).
 
+/* global hexToRgba */ // lib/color.js, підключений у settings.html
 const $ = (id) => document.getElementById(id);
 
 // 3-tuple: [key, fmt, hasNumInput?]
@@ -8,16 +9,17 @@ const $ = (id) => document.getElementById(id);
 // записується через .value, а зворотній напрямок (число→слайдер) прив'язується
 // у bindEvents. Щоб додати ще один числовий companion — встановіть true тут
 // і замініть відповідний <output> у settings.html на <input type="number">.
+const percent = (v) => Math.round(v * 100) + '%';
 const SLIDER_FIELDS = [
-  ['opacity',          (v) => Number(v).toFixed(2)],
+  ['opacity',          percent],
   ['barWidth',         (v) => String(v),                       true],
   ['barHeight',        (v) => v + ' px',                       true],
   ['barInset',         (v) => v + ' px',                       true],
   ['borderRadius',     (v) => String(v),                       true],
-  ['borderOpacity',    (v) => Number(v).toFixed(2)],
+  ['borderOpacity',    percent],
   ['carLength',        (v) => Number(v).toFixed(1) + ' м'],
   ['searchRangeFactor',(v) => Number(v).toFixed(1) + '×'],
-  ['driverCountScale', (v) => Number(v).toFixed(2)],
+  ['driverCountScale', percent],
 ];
 
 const CHECKBOX_FIELDS = [
@@ -36,6 +38,7 @@ async function init() {
   await initUpdates();
   await initStartup();
   await initDriverCount();
+  initPreview();
   initTelemetryDiag();
 }
 
@@ -67,15 +70,15 @@ function initTelemetryDiag() {
       // app взагалі живий — особливо при stuck-state коли irsdkError теж
       // порожній. Heartbeat від telemetry.js крутить тіки кожну секунду.
       $('diagConnected').textContent = data.sdkLoaded
-        ? '— SDK завантажений, чекаю iRacing'
-        : '— не підключено';
+        ? 'чекаю на iRacing'
+        : 'не підключено';
       return;
     }
-    $('diagConnected').textContent = data.mock ? 'mock-режим' : 'підключено';
+    $('diagConnected').textContent = data.mock ? 'тестові дані' : 'підключено';
     $('diagLR').textContent = LR_LABELS[data.lr] || `lr=${data.lr}`;
     $('diagNeighbor').textContent =
       data.deltaMeters != null
-        ? `${data.deltaMeters > 0 ? '+' : ''}${data.deltaMeters.toFixed(2)} m`
+        ? `${data.deltaMeters > 0 ? '+' : ''}${data.deltaMeters.toFixed(2)} м`
         : '—';
     $('diagOverlap').textContent =
       data.overlap != null ? `${Math.round(data.overlap * 100)}%` : '—';
@@ -120,13 +123,76 @@ function fillForm(c) {
 
 // Ховає те, що вимкнено перемикачем.
 function applyFeatureUI(c) {
+  $('driverCountBody').disabled = !c.showDriverCount;
+  drawPreview(c);
   $('diagBody').classList.toggle('hidden', !c.telemetryDiag);
+}
+
+// ----- Приклад ліворуч -----
+// Ті самі правила, що в renderer/overlay.js: заливка = перекриття, суперник
+// попереду — від верху, позаду — від низу.
+function drawPreview(c) {
+  const ahead = Number($('scrub').value); // у довжинах машини
+  const fill = Math.max(0, 1 - Math.abs(ahead)) * 100;
+  const css = getComputedStyle($('stage'));
+  $('rival').style.transform = `translateY(${-ahead * parseFloat(css.getPropertyValue('--car'))}px)`;
+
+  const border = hexToRgba(c.borderColor, c.borderOpacity);
+  // 40px — місце на сцені; справжні пропорції видно на мініекрані.
+  Object.assign($('demoBar').style, {
+    width: Math.min(c.barWidth, 40) + 'px', borderRadius: c.borderRadius + 'px', borderColor: border,
+    visibility: fill || !c.hideWhenClear ? 'visible' : 'hidden',
+  });
+  $('demoFill').classList.toggle('ahead', ahead > 0);
+  Object.assign($('demoFill').style, {
+    top: (ahead > 0 ? 0 : 100 - fill) + '%', height: fill + '%', background: c.color, opacity: c.opacity,
+  });
+
+  const { width, height } = window.screen;
+  const screenEl = $('screen');
+  screenEl.style.aspectRatio = `${width} / ${height}`;
+  const k = screenEl.clientWidth / width;
+  for (const [id, side] of [['miniLeft', 'left'], ['miniRight', 'right']]) {
+    Object.assign($(id).style, {
+      [side]: c.barInset * k + 'px', width: Math.max(2, c.barWidth * k) + 'px', height: c.barHeight * k + 'px',
+      background: c.color, opacity: c.opacity,
+    });
+  }
+  // Віджет водіїв ≈ 40×18 px; як і в overlay, не виходить за край екрана.
+  const scale = c.driverCountScale;
+  const w = 40 * scale * k;
+  const h = 18 * scale * k;
+  Object.assign($('miniCount').style, {
+    left: Math.max(0, Math.min((c.driverCountLeft ?? 8) * k, width * k - w)) + 'px',
+    top: Math.max(0, Math.min((c.driverCountTop ?? 8) * k, height * k - h)) + 'px',
+    width: w + 'px', height: h + 'px', background: c.driverCountColor,
+    display: c.showDriverCount ? 'block' : 'none',
+  });
+}
+
+function initPreview() {
+  const scrub = $('scrub');
+  const stage = $('stage');
+  scrub.addEventListener('input', () => drawPreview(cfg));
+  window.addEventListener('resize', () => drawPreview(cfg));
+  let from = null;
+  stage.addEventListener('pointerdown', (e) => {
+    stage.setPointerCapture(e.pointerId);
+    from = { y: e.clientY, value: Number(scrub.value) };
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (!from) return;
+    const car = parseFloat(getComputedStyle(stage).getPropertyValue('--car'));
+    scrub.value = from.value + (from.y - e.clientY) / car;
+    drawPreview(cfg);
+  });
+  for (const ev of ['pointerup', 'pointercancel']) stage.addEventListener(ev, () => { from = null; });
 }
 
 function showStatus(text, ok = true) {
   const s = $('status');
   s.textContent = text;
-  s.style.color = ok ? '#6cd17c' : '#ff7676';
+  s.classList.toggle('bad', !ok);
   s.classList.add('show');
   clearTimeout(showStatus._t);
   showStatus._t = setTimeout(() => s.classList.remove('show'), 1200);
@@ -135,7 +201,7 @@ function showStatus(text, ok = true) {
 async function patch(p) {
   cfg = await window.settings.setConfig(p);
   applyFeatureUI(cfg);
-  showStatus('saved');
+  showStatus('Збережено');
 }
 
 // Значення для snap-кнопки. Для «право»/«низ» — край екрана: overlay сам
@@ -212,7 +278,7 @@ function bindEvents() {
   $('resetBtn').addEventListener('click', async () => {
     cfg = await window.settings.resetConfig();
     fillForm(cfg);
-    showStatus('reset to defaults');
+    showStatus('Налаштування скинуто');
   });
 
   // Listen for external config changes (наприклад після reset)
@@ -242,9 +308,7 @@ async function initVersion() {
   const version = await window.settings.getVersion();
   $('currentVersion').textContent = 'v' + version;
 
-  // Оновлює <span class="version"> у хедері
-  const headerVer = document.querySelector('header .version');
-  if (headerVer) headerVer.textContent = 'v' + version;
+  document.querySelector('.version').textContent = 'v' + version;
 }
 
 // ----- Updates -----
@@ -332,7 +396,7 @@ async function initDriverCount() {
       if ($('driverCountLeftOut'))  $('driverCountLeftOut').value  = '8';
       if ($('driverCountTopOut'))   $('driverCountTopOut').value   = '8';
       if ($('driverCountScale'))    $('driverCountScale').value    = '1';
-      if ($('driverCountScaleOut')) $('driverCountScaleOut').textContent = '1.00';
+      if ($('driverCountScaleOut')) $('driverCountScaleOut').textContent = percent(1);
       await patch({ driverCountLeft: null, driverCountTop: null, driverCountScale: 1.0 });
     });
   }
@@ -340,5 +404,5 @@ async function initDriverCount() {
 
 init().catch((e) => {
   console.error(e);
-  showStatus('error: ' + e.message, false);
+  showStatus('Помилка: ' + e.message, false);
 });

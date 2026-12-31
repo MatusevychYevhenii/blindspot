@@ -1,6 +1,6 @@
 {
   "name": "blindspot",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Blindspot — iRacing spotter overlay showing left/right car overlap",
   "license": "MIT",
   "repository": {
@@ -9,6 +9,7 @@
   },
   "main": "main.js",
   "scripts": {
+    "icons": "electron scripts/build-icons.js",
     "start": "electron .",
     "start:mock": "cross-env IRACING_MOCK=1 electron .",
     "build": "electron-builder --win --publish never",
@@ -52,7 +53,7 @@
     ],
     "win": {
       "target": "nsis",
-      "icon": "assets/icon.png",
+      "icon": "assets/icon.ico",
       "artifactName": "${productName}-Setup-${version}.${ext}"
     },
     "nsis": {

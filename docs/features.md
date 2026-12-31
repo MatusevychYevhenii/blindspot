@@ -4,7 +4,7 @@ Defaults are from `config.js`. All changes apply without a restart. "Reset to de
 
 ## Overlap bars (no switch)
 
-A bar appears on the side where iRacing's `CarLeftRight` reports a car. The fill height is the overlap: full means door to door. It sits at the top when the other car is ahead and at the bottom when behind. The overlay shows no number.
+A bar appears on the side where iRacing's `CarLeftRight` reports a car. A light line marks the moving edge of the fill. The fill height is the overlap: full means door to door. It sits at the top when the other car is ahead and at the bottom when behind. The overlay shows no number.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -35,7 +35,7 @@ The bar pulses when iRacing reports two cars on that side.
 
 ## Driver count: `showDriverCount` (`true`)
 
-Helmet icon and the number of cars in the world, including yours and cars in the pits, without the pace car. Shown also in the garage; hidden when disconnected; `—` when unknown.
+Car icon and the number of cars in the world, including yours and cars in the pits, without the pace car. Shown also in the garage; hidden when disconnected; `—` when unknown.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -63,7 +63,7 @@ Writes SDK, field and spotter logs, kept 7 days on this PC only. When off, error
 
 ## Launch at startup (not a config key)
 
-Settings → Система. A Windows login item, off until you turn it on; installed app only.
+Settings → Програма. A Windows login item, off until you turn it on; installed app only.
 
 ## Always on
 

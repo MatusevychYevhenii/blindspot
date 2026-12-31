@@ -76,7 +76,11 @@ Outside `lib/`, `updater.js` also has no Electron dependency: `load()` is inject
 
 ## Icon
 
-`assets/icon.svg` is the source. Regenerate the PNG (used by windows, tray and installer):
-`convert -background none assets/icon.svg assets/icon.png`
+`assets/icon.svg` is the source, `assets/icon-small.svg` is its simplified version for 16-24 px. `npm run icons` renders both into `assets/icon.ico` (Windows: tray, windows, installer) and `assets/icon.png` (other systems).
 
-The driver count helmet is inlined in `renderer/index.html`.
+The car next to the driver count is inlined in `renderer/index.html`.
+
+## Settings preview
+
+`drawPreview()` in `settings/settings.js` repeats the fill rules of `renderer/overlay.js`. Change both together.
+

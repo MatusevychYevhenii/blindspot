@@ -9,7 +9,8 @@ const { overlayKey } = require('./lib/overlay-key');
 const { createUpdater } = require('./updater');
 const { startTelemetry, stopTelemetry, updateConfig: updateTelemetryConfig } = require('./telemetry');
 
-const APP_ICON_PATH = path.join(__dirname, 'assets', 'icon.png');
+// .ico має окремі малюнки для 16-24 px, тож у треї іконка чітка на будь-якому масштабі.
+const APP_ICON_PATH = path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 
 // Повертає повний шлях до лог-файлу з датою у назві: <stem>-YYYY-MM-DD.log.
 // Дата береться по UTC — ISO-8601, завжди zero-padded.
@@ -181,10 +182,12 @@ function createSettingsWindow() {
     return;
   }
   settingsWin = new BrowserWindow({
-    width: 520,
-    height: 760,
-    title: 'Blindspot — Settings',
-    backgroundColor: '#1c1f26',
+    width: 900,
+    height: 660, // влазить у 1920×1080 при масштабі Windows 150%
+    minWidth: 760,
+    minHeight: 420,
+    title: 'Blindspot',
+    backgroundColor: '#20262b',
     autoHideMenuBar: true,
     icon: APP_ICON_PATH,
     webPreferences: {
@@ -246,7 +249,6 @@ function refreshTrayMenu() {
 }
 
 function setupTray() {
-  // Tray читає той самий PNG, що й вікна; nativeImage сам зменшує до 16-32px.
   const icon = nativeImage.createFromPath(APP_ICON_PATH);
   try {
     tray = new Tray(icon);

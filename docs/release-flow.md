@@ -25,7 +25,7 @@ The installed app reads this repo's latest published release (`build.publish` in
 
 ## Logs
 
-In `%APPDATA%\blindspot\logs`, `<stem>-YYYY-MM-DD.log`, kept 7 days. Settings → Система → «Відкрити папку логів».
+In `%APPDATA%\blindspot\logs`, `<stem>-YYYY-MM-DD.log`, kept 7 days. Settings → Програма → «Відкрити папку логів».
 
 | Stem | Contents | With diagnostic logs off |
 |---|---|---|

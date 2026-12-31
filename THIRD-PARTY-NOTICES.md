@@ -2,10 +2,6 @@
 
 The MIT license of Blindspot does not cover the material below.
 
-## Helmet icon
-
-"Full motorcycle helmet" by Delapouite, https://game-icons.net, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Changed: background removed, recoloured. Used in `renderer/index.html` and `renderer/assets/helmet.svg`.
-
 ## iRacing SDK (part of `@irsdk-node/native`)
 
 ```

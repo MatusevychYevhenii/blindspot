@@ -1,267 +1,225 @@
 <!DOCTYPE html>
-<html>
+<html lang="uk">
 <head>
   <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';" />
   <link rel="stylesheet" href="settings.css" />
-  <title>Blindspot — Settings</title>
+  <title>Blindspot</title>
 </head>
 <body>
-  <header>
-    <h1>Blindspot</h1>
-    <span class="version"></span>
-  </header>
+  <!-- Ліва колонка: живий приклад. Малюється з тих самих налаштувань, що й overlay. -->
+  <aside class="side">
+    <header>
+      <h1>Blindspot</h1>
+      <span class="version"></span>
+    </header>
 
-  <main>
+    <div class="stage" id="stage">
+      <svg class="car own" viewBox="42 34 110 188" aria-hidden="true">
+        <g class="wheels">
+          <rect x="42" y="66" width="18" height="38" rx="7"/><rect x="134" y="66" width="18" height="38" rx="7"/>
+          <rect x="42" y="158" width="18" height="40" rx="7"/><rect x="134" y="158" width="18" height="40" rx="7"/>
+        </g>
+        <path class="body" d="M97 34c20 0 36 7 42 20 4 9 5 22 5 38l-3 32 4 34v42c0 14-7 22-20 22H69c-13 0-20-8-20-22v-42l4-34-3-32c0-16 1-29 5-38 6-13 22-20 42-20z"/>
+        <path class="glass" d="M66 104c9-7 19-10 31-10s22 3 31 10l-8 25c-14-4-32-4-46 0zM74 172c14 4 32 4 46 0l6 17c-18 5-40 5-58 0z"/>
+      </svg>
+      <svg class="car rival" id="rival" viewBox="42 34 110 188" aria-hidden="true">
+        <g class="wheels">
+          <rect x="42" y="66" width="18" height="38" rx="7"/><rect x="134" y="66" width="18" height="38" rx="7"/>
+          <rect x="42" y="158" width="18" height="40" rx="7"/><rect x="134" y="158" width="18" height="40" rx="7"/>
+        </g>
+        <path class="body" d="M97 34c20 0 36 7 42 20 4 9 5 22 5 38l-3 32 4 34v42c0 14-7 22-20 22H69c-13 0-20-8-20-22v-42l4-34-3-32c0-16 1-29 5-38 6-13 22-20 42-20z"/>
+        <path class="glass" d="M66 104c9-7 19-10 31-10s22 3 31 10l-8 25c-14-4-32-4-46 0zM74 172c14 4 32 4 46 0l6 17c-18 5-40 5-58 0z"/>
+      </svg>
+      <div class="demo-bar" id="demoBar"><div class="demo-fill" id="demoFill"></div></div>
+    </div>
+    <label class="scrub">
+      <span>Посунь суперника</span>
+      <input type="range" id="scrub" min="-1.2" max="1.2" step="0.01" value="0.4" />
+    </label>
+
+    <div class="screen" id="screen" aria-hidden="true">
+      <div class="mini-bar" id="miniLeft"></div>
+      <div class="mini-bar" id="miniRight"></div>
+      <div class="mini-count" id="miniCount"></div>
+    </div>
+    <p class="hint">Так бари стоятимуть на екрані.</p>
+  </aside>
+
+  <main class="settings">
     <section>
-      <h2>Бари</h2>
-
-      <p class="group-label">Заливка</p>
+      <h2>Бари перекриття</h2>
 
       <label class="row">
         <span>Колір</span>
         <input type="color" id="color" />
       </label>
-
       <label class="row">
-        <span>Прозорість</span>
+        <span>Непрозорість</span>
         <input type="range" id="opacity" min="0.1" max="1" step="0.05" />
         <output id="opacityOut"></output>
       </label>
-
-      <label class="row checkbox">
-        <input type="checkbox" id="hideWhenClear" />
-        <span>Ховати бари, коли поруч нікого</span>
-      </label>
-
-      <label class="row checkbox">
-        <input type="checkbox" id="twoCarPulse" />
-        <span>Пульсація, коли з одного боку дві машини</span>
-      </label>
-
-      <p class="group-label">Розміри</p>
-
       <label class="row">
-        <span>Ширина бара (px)</span>
+        <span>Ширина, px</span>
         <input type="range" id="barWidth" min="12" max="80" step="1" />
-        <input type="number" class="num-input" id="barWidthOut" min="12" max="80" step="1" />
+        <input type="number" id="barWidthOut" min="12" max="80" step="1" aria-label="Ширина, px" />
       </label>
-
       <label class="row">
-        <span>Висота бара (px)</span>
+        <span>Висота, px</span>
         <input type="range" id="barHeight" min="100" max="2000" step="10" />
-        <input type="number" class="num-input" id="barHeightOut" min="100" max="2000" step="1" />
+        <input type="number" id="barHeightOut" min="100" max="2000" step="1" aria-label="Висота, px" />
       </label>
-
       <label class="row">
-        <span>Відступ від краю (px)</span>
+        <span>Відступ від краю, px</span>
         <input type="range" id="barInset" min="0" max="2000" step="1" />
-        <input type="number" class="num-input" id="barInsetOut" min="0" max="2000" step="1" />
+        <input type="number" id="barInsetOut" min="0" max="2000" step="1" aria-label="Відступ від краю, px" />
       </label>
-
       <label class="row">
-        <span>Радіус кутів</span>
+        <span>Заокруглення кутів, px</span>
         <input type="range" id="borderRadius" min="0" max="20" step="1" />
-        <input type="number" class="num-input" id="borderRadiusOut" min="0" max="20" step="1" />
+        <input type="number" id="borderRadiusOut" min="0" max="20" step="1" aria-label="Заокруглення кутів, px" />
       </label>
-
-      <p class="group-label">Рамка</p>
-
       <label class="row">
         <span>Колір рамки</span>
         <input type="color" id="borderColor" />
       </label>
-
       <label class="row">
-        <span>Прозорість рамки</span>
+        <span>Непрозорість рамки</span>
         <input type="range" id="borderOpacity" min="0" max="1" step="0.05" />
         <output id="borderOpacityOut"></output>
       </label>
 
-      <p class="hint">Зовнішній вигляд індикаторних барів, що з'являються коли хтось їде поруч.</p>
-    </section>
+      <label class="row">
+        <span>Ховати, коли поруч нікого</span>
+        <input type="checkbox" class="switch" id="hideWhenClear" />
+      </label>
+      <label class="row">
+        <span>Пульсувати, коли з одного боку дві машини</span>
+        <input type="checkbox" class="switch" id="twoCarPulse" />
+      </label>
 
-    <details>
-      <summary>Детекція (advanced)</summary>
-      <section class="details-body">
+      <details>
+        <summary>Точність перекриття</summary>
         <label class="row">
-          <span>Довжина машини (м)</span>
+          <span>Довжина машини</span>
           <input type="range" id="carLength" min="3.5" max="6.5" step="0.1" />
           <output id="carLengthOut"></output>
         </label>
-
         <label class="row">
-          <span>Дальність пошуку (× довжини)</span>
+          <span>Дальність пошуку, довжин машини</span>
           <input type="range" id="searchRangeFactor" min="1.0" max="3.0" step="0.1" />
           <output id="searchRangeFactorOut"></output>
         </label>
-
-        <p class="hint">
-          Довжина машини використовується для розрахунку % перекриття.
-          GT3 ≈ 4.7 м, F-class ≈ 4.4 м, LMP ≈ 5.0 м, NASCAR ≈ 5.3 м. Дефолт 4.7 точний на ±5%.
-          Дальність пошуку — у скількох довжинах машини шукати сусіда. 1.5× = типовий радар спотера.
-        </p>
-      </section>
-    </details>
+        <p class="hint">Від довжини залежить, наскільки заповнюється бар. GT3 ≈ 4,7 м, формула ≈ 4,4 м, LMP ≈ 5,0 м, NASCAR ≈ 5,3 м.</p>
+      </details>
+    </section>
 
     <section>
-      <h2>Водії</h2>
-
-      <label class="row checkbox">
-        <input type="checkbox" id="showDriverCount" />
-        <span>Показувати кількість водіїв</span>
+      <label class="head">
+        <h2>Кількість водіїв</h2>
+        <input type="checkbox" class="switch" id="showDriverCount" aria-label="Кількість водіїв" />
       </label>
+      <p class="hint">Скільки машин зараз на сервері, разом із твоєю.</p>
 
-      <label class="row">
-        <span>Колір</span>
-        <input type="color" id="driverCountColor" />
-      </label>
-
-      <div class="pos-row">
-        <span>Позиція X →</span>
-        <input type="number" class="num-input" id="driverCountLeftOut" min="0" max="3840" step="1" />
-        <div class="pos-btns">
-          <button type="button" class="pos-btn" data-field="driverCountLeft" data-snap="left">← ліво</button>
-          <button type="button" class="pos-btn" data-field="driverCountLeft" data-snap="right">→ право</button>
+      <fieldset id="driverCountBody">
+        <label class="row">
+          <span>Колір</span>
+          <input type="color" id="driverCountColor" />
+        </label>
+        <label class="row">
+          <span>Розмір</span>
+          <input type="range" id="driverCountScale" min="0.5" max="2.0" step="0.05" />
+          <output id="driverCountScaleOut"></output>
+        </label>
+        <div class="row">
+          <span>Від лівого краю, px</span>
+          <div class="snaps">
+            <button type="button" class="pos-btn" data-field="driverCountLeft" data-snap="left">Ліворуч</button>
+            <button type="button" class="pos-btn" data-field="driverCountLeft" data-snap="right">Праворуч</button>
+          </div>
+          <input type="number" id="driverCountLeftOut" min="0" max="7680" step="1" aria-label="Від лівого краю, px" />
         </div>
-      </div>
-
-      <div class="pos-row">
-        <span>Позиція Y ↓</span>
-        <input type="number" class="num-input" id="driverCountTopOut" min="0" max="2160" step="1" />
-        <div class="pos-btns">
-          <button type="button" class="pos-btn" data-field="driverCountTop" data-snap="top">↑ верх</button>
-          <button type="button" class="pos-btn" data-field="driverCountTop" data-snap="center">◎ центр</button>
-          <button type="button" class="pos-btn" data-field="driverCountTop" data-snap="bottom">↓ низ</button>
+        <div class="row">
+          <span>Від верху, px</span>
+          <div class="snaps">
+            <button type="button" class="pos-btn" data-field="driverCountTop" data-snap="top">Вгорі</button>
+            <button type="button" class="pos-btn" data-field="driverCountTop" data-snap="center">Посередині</button>
+            <button type="button" class="pos-btn" data-field="driverCountTop" data-snap="bottom">Внизу</button>
+          </div>
+          <input type="number" id="driverCountTopOut" min="0" max="4320" step="1" aria-label="Від верху, px" />
         </div>
-      </div>
-
-      <label class="row">
-        <span>Масштаб</span>
-        <input type="range" id="driverCountScale" min="0.5" max="2.0" step="0.05" />
-        <output id="driverCountScaleOut"></output>
-      </label>
-
-      <div class="actions">
-        <button id="resetDriverCountPosBtn" type="button">Скинути позицію</button>
-      </div>
-
-      <p class="hint">Іконка шолома + кількість учасників сесії. Показує всіх хто ще у грі (не відключився). Іконка: Delapouite, game-icons.net, CC BY 3.0.</p>
+        <button id="resetDriverCountPosBtn" type="button">Скинути розмір і позицію</button>
+      </fieldset>
     </section>
 
     <section>
       <h2>Гарячі клавіші</h2>
-
-      <label class="row checkbox">
-        <input type="checkbox" id="hotkeyToggle" />
-        <span>Ctrl+Shift+H — показати / сховати overlay</span>
+      <label class="row">
+        <span>Показати або сховати бари <kbd>Ctrl+Shift+H</kbd></span>
+        <input type="checkbox" class="switch" id="hotkeyToggle" />
       </label>
-      <label class="row checkbox">
-        <input type="checkbox" id="hotkeySettings" />
-        <span>F12 — налаштування</span>
+      <label class="row">
+        <span>Відкрити налаштування <kbd>F12</kbd></span>
+        <input type="checkbox" class="switch" id="hotkeySettings" />
       </label>
-      <label class="row checkbox">
-        <input type="checkbox" id="hotkeyQuit" />
-        <span>Ctrl+Shift+Q — вихід</span>
+      <label class="row">
+        <span>Вийти з Blindspot <kbd>Ctrl+Shift+Q</kbd></span>
+        <input type="checkbox" class="switch" id="hotkeyQuit" />
       </label>
-
-      <p class="hint">Те саме завжди доступне з іконки в треї.</p>
+      <p class="hint">Те саме завжди є в меню іконки біля годинника.</p>
     </section>
 
     <section>
-      <h2>Система</h2>
-      <label class="row checkbox" id="startupRow">
-        <span>Запускати з Windows</span>
-        <input type="checkbox" id="launchAtStartup" />
+      <label class="head">
+        <h2>Оновлення</h2>
+        <input type="checkbox" class="switch" id="checkUpdates" aria-label="Оновлення" />
       </label>
-      <p class="hint hidden" id="startupHint">Доступно тільки в продакшн-збірці.</p>
+      <div class="row">
+        <span>Встановлено <output id="currentVersion">—</output></span>
+        <output id="updateStatus" class="wide" aria-live="polite">—</output>
+      </div>
+      <button id="updateBtn" type="button" disabled>Перевірити оновлення</button>
+      <p class="hint">Перевіряє GitHub при запуску. Завантажує лише після натискання кнопки.</p>
+    </section>
 
-      <label class="row checkbox">
-        <input type="checkbox" id="diagnosticLogs" />
+    <section>
+      <label class="head">
+        <h2>Живі дані з iRacing</h2>
+        <input type="checkbox" class="switch" id="telemetryDiag" aria-label="Живі дані з iRacing" />
+      </label>
+      <div id="diagBody">
+        <p class="error hidden" id="diagIrsdkError"></p>
+        <div class="row"><span>З'єднання</span><output class="wide" id="diagConnected">не підключено</output></div>
+        <div class="row"><span>Сигнал спотера</span><output class="wide" id="diagLR">—</output></div>
+        <div class="row"><span>Найближча машина</span><output class="wide" id="diagNeighbor">—</output></div>
+        <div class="row"><span>Перекриття</span><output class="wide" id="diagOverlap">—</output></div>
+        <div class="row"><span>Отримано кадрів</span><output class="wide" id="diagTicks">0</output></div>
+        <p class="hint">«Clear» означає, що iRacing не бачить нікого поруч. Тоді барів на екрані немає.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Програма</h2>
+      <label class="row">
+        <span>Запускати разом із Windows</span>
+        <input type="checkbox" class="switch" id="launchAtStartup" />
+      </label>
+      <p class="hint hidden" id="startupHint">Працює лише у встановленій програмі.</p>
+      <label class="row">
         <span>Писати діагностичні логи</span>
+        <input type="checkbox" class="switch" id="diagnosticLogs" />
       </label>
-      <p class="hint">Логи зберігаються 7 днів лише на цьому комп'ютері. Помилки записуються завжди.</p>
-
+      <p class="hint">Зберігаються 7 днів на цьому комп'ютері. Помилки записуються завжди.</p>
       <div class="actions">
         <button id="openLogsBtn" type="button">Відкрити папку логів</button>
+        <button id="resetBtn" type="button">Скинути всі налаштування</button>
       </div>
     </section>
-
-    <section>
-      <h2>Оновлення</h2>
-
-      <div class="row">
-        <span>Поточна версія</span>
-        <output id="currentVersion">—</output>
-      </div>
-
-      <label class="row checkbox">
-        <input type="checkbox" id="checkUpdates" />
-        <span>Оновлення через програму (перевірка при запуску)</span>
-      </label>
-
-      <div class="row">
-        <span>Статус</span>
-        <output id="updateStatus">—</output>
-      </div>
-
-      <div class="actions">
-        <button id="updateBtn" type="button" disabled>Перевірити оновлення</button>
-      </div>
-
-      <p class="hint">Нові версії беруться з GitHub Releases. Завантажується лише після натискання кнопки, встановлюється кнопкою або при виході з Blindspot.</p>
-    </section>
-
-    <section>
-      <h2>Телеметрія</h2>
-
-      <label class="row checkbox">
-        <input type="checkbox" id="telemetryDiag" />
-        <span>Показувати живі дані</span>
-      </label>
-
-      <div id="diagBody">
-      <div class="row">
-        <span>iRacing</span>
-        <output id="diagConnected">— не підключено</output>
-      </div>
-
-      <p class="hint hidden" id="diagIrsdkError"></p>
-
-      <div class="row">
-        <span>CarLeftRight</span>
-        <output id="diagLR">—</output>
-      </div>
-
-      <div class="row">
-        <span>Найближчий сусід</span>
-        <output id="diagNeighbor">—</output>
-      </div>
-
-      <div class="row">
-        <span>Перекриття (overlap)</span>
-        <output id="diagOverlap">—</output>
-      </div>
-
-      <div class="row">
-        <span>Тіки</span>
-        <output id="diagTicks">0</output>
-      </div>
-
-      <p class="hint">
-        Якщо iRacing підключений, але CarLeftRight завжди «Clear» —
-        значить ніхто не їде поруч (або iRacing не вважає, що ви бортами).
-        Бари активуються коли значення стає CarLeft / CarRight / 3-Wide.
-      </p>
-      </div>
-    </section>
-
-    <footer>
-      <button id="resetBtn" type="button" class="secondary">Скинути до дефолтів</button>
-      <span class="status" id="status"></span>
-    </footer>
   </main>
 
+  <div class="status" id="status" role="status"></div>
+
+  <script src="../lib/color.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

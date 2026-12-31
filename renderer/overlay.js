@@ -118,6 +118,7 @@ function setSide(side, hasIt, data) {
   const ahead = sidePhase > 0;
   const topPct = ahead ? 0 : (100 - overlapPct);
 
+  fill.classList.toggle('ahead', ahead);
   fill.style.top = topPct + '%';
   fill.style.height = overlapPct + '%';
 }

@@ -19,7 +19,7 @@ Blindspot stays in the system tray. Click the icon for settings; right-click to 
 
 ## Set your car length
 
-Set **Settings → Детекція → Довжина машини** for your car class. The overlap is calculated from it. Rough values: F4 4.4 m, GT3 4.7 m (default), LMP 5.0 m, NASCAR 5.3 m.
+Set **Settings → Точність перекриття → Довжина машини** for your car class. The overlap is calculated from it. Rough values: F4 4.4 m, GT3 4.7 m (default), LMP 5.0 m, NASCAR 5.3 m.
 
 ## Hotkeys
 
@@ -37,7 +37,7 @@ The bars are always on. Everything else can be turned on or off in settings.
 |---|---|
 | Hide the bars when nobody is alongside | on |
 | Pulse when two cars are on one side | on |
-| Driver count (helmet and number) | on |
+| Driver count (car icon and number) | on |
 | `Ctrl+Shift+H` hotkey | on |
 | `F12` hotkey | on |
 | `Ctrl+Shift+Q` hotkey | on |
@@ -56,7 +56,7 @@ Bar colour, size, position and opacity are in settings too.
 
 ## Problems
 
-If no bar appears, open Settings → Телеметрія: it shows whether iRacing is connected and what its spotter reports. Logs: Settings → Система → «Відкрити папку логів».
+If no bar appears, open Settings → Живі дані з iRacing: it shows whether iRacing is connected and what its spotter reports. Logs: Settings → Програма → «Відкрити папку логів».
 
 ## Development
 
@@ -71,10 +71,8 @@ npm run build        # local Windows installer, does not publish
 
 See `CLAUDE.md`, `docs/architecture.md` and `docs/release-flow.md`.
 
-## License and credits
+## License
 
 [MIT](LICENSE). Third-party notices: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
-
-Helmet icon by Delapouite from [game-icons.net](https://game-icons.net), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), recoloured.
 
 iRacing is a trademark of its owner. This project is not affiliated with it.

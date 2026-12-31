@@ -1,6 +1,7 @@
 // Запускає справжній main.js у mock-режимі й перевіряє overlay-вікно.
 //   npx electron tests/e2e/overlay-window.js [файл.png]     (лише Windows CI)
-const { app, BrowserWindow, globalShortcut, screen } = require('electron');
+// Поруч із файлом кладе знімок вікна налаштувань: settings.png.
+const { app, BrowserWindow, globalShortcut, nativeImage, screen } = require('electron');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -35,6 +36,8 @@ app.whenReady().then(async () => {
   assert.deepEqual(win.getBounds(), primary, 'covers the primary display');
   assert.equal(win.isAlwaysOnTop(), true);
   assert.equal(win.isFocusable(), false);
+  const icon = path.join(__dirname, '../../assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
+  assert.equal(nativeImage.createFromPath(icon).isEmpty(), false, 'icon loads');
 
   // Mock проходить усі фази за 8 с: лівий бар, обидва, правий.
   const bar = (id) => js(`document.getElementById('${id}').classList.contains('visible')`);
@@ -71,6 +74,14 @@ app.whenReady().then(async () => {
   const inSettings = (code) => settings.webContents.executeJavaScript(code);
   const ticks = () => inSettings(`Number(document.getElementById('diagTicks').textContent)`);
   await until('live data in settings', async () => (await ticks()) > 0);
+  // Приклад у налаштуваннях: суперник на чверть машини попереду → 75% від верху.
+  const demo = await inSettings(`(() => { const s = document.getElementById('scrub'); s.value = 0.25;
+    s.dispatchEvent(new Event('input')); const f = document.getElementById('demoFill').style; return [f.top, f.height]; })()`);
+  assert.deepEqual(demo, ['0%', '75%']);
+  if (process.argv.at(-1).endsWith('.png')) {
+    await sleep(500);
+    fs.writeFileSync(path.join(path.dirname(process.argv.at(-1)), 'settings.png'), (await settings.webContents.capturePage()).toPNG());
+  }
   const combo = 'Control+Shift+H';
   assert.equal(globalShortcut.isRegistered(combo), true);
   const clickAll = (ids) => inSettings(`for (const id of ${JSON.stringify(ids)}) document.getElementById(id).click()`);

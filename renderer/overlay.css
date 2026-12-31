@@ -43,6 +43,20 @@ html, body {
 
 .fill.active { opacity: var(--bar-opacity, 0.9); }
 
+/* Світліша лінія на рухомому краї: межу перекриття видно й на строкатому фоні.
+   Нерухомий псевдоелемент усередині fill'а, окремої анімації не має. */
+.fill::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: color-mix(in srgb, var(--bar-color, #ff8c1a), white 55%);
+}
+.fill { overflow: hidden; }
+.fill.ahead::after { top: auto; bottom: 0; }
+
 /* Пульс при двох машинах поруч (twoLeft / twoRight).
    Довгі форми замість shorthand — для ревʼю зрозуміліше. */
 @keyframes spotterPulse {
@@ -68,7 +82,7 @@ html, body {
   align-items: center;
   gap: 4px;
   pointer-events: none;
-  font-family: monospace;
+  font-family: Bahnschrift, "Segoe UI", sans-serif;
   font-variant-numeric: tabular-nums;
   font-size: 14px;
   font-weight: 600;
