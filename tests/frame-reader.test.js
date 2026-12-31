@@ -54,7 +54,7 @@ test('frame-reader: інша машина (інші індекси) не дає 
 test('overlayKey: міняється лише від того, що видно на екрані', () => {
   const base = { connected: true, hasLeft: true, hasRight: false, overlapLeft: 0.702, phaseLeft: 1, overlapRight: 0, driverCount: { total: 20 } };
   const k = overlayKey(base);
-  assert.equal(overlayKey({ ...base, overlapLeft: 0.7012, closingRate: 9, deltaMeters: 1 }), k);
+  assert.equal(overlayKey({ ...base, overlapLeft: 0.7012, deltaMeters: 1 }), k);
   assert.equal(overlayKey({ ...base, overlapRight: 0.5 }), k, 'права сторона схована');
   for (const change of [{ overlapLeft: 0.706 }, { phaseLeft: -1 }, { hasLeft: false }, { hasRight: true }, { twoLeft: true }, { driverCount: { total: 21 } }, { connected: false }, { failed: true }, { sidesUnknown: true }]) {
     assert.notEqual(overlayKey({ ...base, ...change }), k, JSON.stringify(change));

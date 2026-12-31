@@ -1,15 +1,13 @@
 // Юніт-тести чистої логіки з telemetry.js. Бігаємо через node --test
 // (вбудований runner в Node 18+), без додаткових залежностей.
 //
-// Покриваємо: findNearestCar, clamp01, parseTrackLength,
-//             pushHistory, computeClosingRate, pruneStaleHistory, trackSideEntered.
+// Покриваємо: findNearestCar, findNearestCars, clamp01, parseTrackLength, process().
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const {
   findNearestCar, findNearestCars, clamp01, parseTrackLength,
-  pushHistory, computeClosingRate, pruneStaleHistory, trackSideEntered,
 } = require('../telemetry');
 
 // ---------- clamp01 ----------
@@ -285,158 +283,6 @@ test('findNearestCar: порожній positions → null', () => {
   const v = { CarIdxLapDistPct: [], CarIdxTrackSurface: [], CarIdxOnPitRoad: [] };
   const r = findNearestCar(v, 0, TRACK_LEN, CAR_LEN, FACTOR);
   assert.equal(r, null);
-});
-
-// ---------- pushHistory ----------
-
-test('pushHistory: звичайне додавання запису', () => {
-  const h = new Map();
-  pushHistory(h, 5, 2.3, 1000, 12);
-  const arr = h.get(5);
-  assert.ok(arr);
-  assert.equal(arr.length, 1);
-  assert.equal(arr[0].t, 1000);
-  assert.equal(arr[0].delta, 2.3);
-});
-
-test('pushHistory: витісняє найстаріший запис при перевищенні windowSize', () => {
-  const h = new Map();
-  // Заповнюємо рівно windowSize=3 записів.
-  pushHistory(h, 1, 1.0, 100, 3);
-  pushHistory(h, 1, 2.0, 200, 3);
-  pushHistory(h, 1, 3.0, 300, 3);
-  // Четвертий: oldest (t=100) має витіснитись.
-  pushHistory(h, 1, 4.0, 400, 3);
-  const arr = h.get(1);
-  assert.equal(arr.length, 3);
-  assert.equal(arr[0].t, 200, 'найстаріший (t=100) має бути витіснений');
-  assert.equal(arr[2].t, 400, 'новий запис на кінці');
-});
-
-test('pushHistory: windowSize=1 — зберігає тільки останній запис', () => {
-  const h = new Map();
-  pushHistory(h, 7, 1.0, 100, 1);
-  pushHistory(h, 7, 2.0, 200, 1);
-  const arr = h.get(7);
-  assert.equal(arr.length, 1);
-  assert.equal(arr[0].t, 200);
-  assert.equal(arr[0].delta, 2.0);
-});
-
-// ---------- computeClosingRate ----------
-
-test('computeClosingRate: < 2 семплів → 0', () => {
-  const h = new Map();
-  // Жодного запису.
-  assert.equal(computeClosingRate(h, 3), 0);
-  // Один запис.
-  pushHistory(h, 3, 5.0, 1000, 12);
-  assert.equal(computeClosingRate(h, 3), 0);
-});
-
-test('computeClosingRate: dt == 0 → 0', () => {
-  const h = new Map();
-  // Два записи з однаковим timestamp.
-  pushHistory(h, 2, 5.0, 1000, 12);
-  pushHistory(h, 2, 3.0, 1000, 12);
-  assert.equal(computeClosingRate(h, 2), 0);
-});
-
-test('computeClosingRate: |delta| зменшується → додатний closing rate', () => {
-  // Машина наближається: |delta| зменшилась з 6м до 2м за 2с → rate=2 m/s.
-  const h = new Map();
-  pushHistory(h, 1, 6.0, 1000, 12);
-  pushHistory(h, 1, 2.0, 3000, 12);
-  const rate = computeClosingRate(h, 1);
-  assert.ok(Math.abs(rate - 2.0) < 1e-9, `очікувано 2.0, отримано ${rate}`);
-});
-
-test('computeClosingRate: |delta| збільшується → від\'ємний rate (розходження)', () => {
-  // Машина віддаляється: |delta| збільшилась з 2м до 6м за 2с → rate=-2 m/s.
-  const h = new Map();
-  pushHistory(h, 1, 2.0, 1000, 12);
-  pushHistory(h, 1, 6.0, 3000, 12);
-  const rate = computeClosingRate(h, 1);
-  assert.ok(Math.abs(rate - (-2.0)) < 1e-9, `очікувано -2.0, отримано ${rate}`);
-});
-
-// ---------- pruneStaleHistory ----------
-
-test('pruneStaleHistory: записи старіші за maxAgeMs видаляються', () => {
-  const h = new Map();
-  // Запис для idx=1, остання відмітка t=100.
-  pushHistory(h, 1, 5.0, 100, 12);
-  // nowMs=700, maxAgeMs=500 → 700-100=600 > 500 → видалити.
-  pruneStaleHistory(h, null, 700, 500);
-  assert.equal(h.has(1), false, 'стаілий запис має бути видалений');
-});
-
-test('pruneStaleHistory: поточний currentIdx зберігається навіть якщо старий', () => {
-  const h = new Map();
-  pushHistory(h, 1, 5.0, 100, 12);
-  // idx=1 — поточний (currentIdx), тому не видаляємо незалежно від віку.
-  pruneStaleHistory(h, 1, 700, 500);
-  assert.equal(h.has(1), true, 'currentIdx не видаляється');
-});
-
-test('pruneStaleHistory: свіжі записи виживають', () => {
-  const h = new Map();
-  // Запис для idx=2 зроблений нещодавно (400ms тому при maxAge=500).
-  pushHistory(h, 2, 3.0, 300, 12);
-  pruneStaleHistory(h, null, 700, 500);
-  assert.equal(h.has(2), true, 'свіжий запис має зберігатися');
-});
-
-test('pruneStaleHistory: видаляє тільки стаілі — свіжі залишаються', () => {
-  const h = new Map();
-  pushHistory(h, 10, 1.0, 100, 12); // стаілий (вік 600ms)
-  pushHistory(h, 20, 1.0, 400, 12); // свіжий  (вік 300ms)
-  pruneStaleHistory(h, null, 700, 500);
-  assert.equal(h.has(10), false, 'idx=10 старий — видалити');
-  assert.equal(h.has(20), true,  'idx=20 свіжий — зберегти');
-});
-
-// ---------- trackSideEntered ----------
-
-test('trackSideEntered: встановлює timestamp коли машина з\'являється на боці', () => {
-  const sideMap = { left: null, right: null };
-  const result = trackSideEntered(sideMap, 'left', true, 5000);
-  // При першій появі timestamp = 5000, тривалість = 0.
-  assert.equal(sideMap.left, 5000, 'timestamp має бути встановлений');
-  assert.equal(result, 0, 'тривалість = 0 у момент появи');
-});
-
-test('trackSideEntered: тривалість збільшується на наступних тіках', () => {
-  const sideMap = { left: null, right: null };
-  trackSideEntered(sideMap, 'left', true, 5000);
-  const result = trackSideEntered(sideMap, 'left', true, 5200);
-  assert.equal(result, 200, 'тривалість = 200ms');
-});
-
-test('trackSideEntered: не змінює timestamp коли машина вже на боці', () => {
-  const sideMap = { left: 3000, right: null };
-  // Машина вже на лівому боці з t=3000, зараз t=4000.
-  trackSideEntered(sideMap, 'left', true, 4000);
-  assert.equal(sideMap.left, 3000, 'timestamp не має перезаписатись');
-});
-
-test('trackSideEntered: очищає timestamp коли машина залишає бік', () => {
-  const sideMap = { left: 3000, right: null };
-  const result = trackSideEntered(sideMap, 'left', false, 4000);
-  assert.equal(sideMap.left, null, 'timestamp має бути очищено');
-  assert.equal(result, 0, 'тривалість = 0 після виходу');
-});
-
-test('trackSideEntered: правий та лівий боки незалежні', () => {
-  const sideMap = { left: null, right: null };
-  trackSideEntered(sideMap, 'left',  true, 1000);
-  trackSideEntered(sideMap, 'right', true, 2000);
-  assert.equal(sideMap.left,  1000);
-  assert.equal(sideMap.right, 2000);
-  // Прибираємо зліва — правий не зачіпається.
-  trackSideEntered(sideMap, 'left', false, 3000);
-  assert.equal(sideMap.left,  null);
-  assert.equal(sideMap.right, 2000);
 });
 
 // ---------- computeDriverCount ----------
@@ -726,27 +572,6 @@ test('side-attr: preserveAcrossDisconnect скидає sideAttr (carIdx-мапп
   assert.equal(state.sideAttr.rightIdx, null);
 });
 
-test('preserveAcrossDisconnect: detection history очищується (carIdx-слоти невалідні)', () => {
-  const state = core.makeState();
-  state.history.set(1, [{ t: 100, delta: 5 }]);
-  state.history.set(2, [{ t: 100, delta: -3 }]);
-
-  core.preserveAcrossDisconnect(state);
-
-  assert.equal(state.history.size, 0,
-    'history скидається на disconnect — closing-rate вікно з минулого конекту невалідне');
-});
-
-test('preserveAcrossDisconnect: sideEntered скидається (час-поруч не переживає disconnect)', () => {
-  const state = core.makeState();
-  state.sideEntered = { left: 1000, right: 2000 };
-
-  core.preserveAcrossDisconnect(state);
-
-  assert.equal(state.sideEntered.left, null);
-  assert.equal(state.sideEntered.right, null);
-});
-
 // ---------- resetForNewSession ----------
 
 test('resetForNewSession: sideAttr скидається (carIdx-маппінг між сесіями невалідний)', () => {
@@ -756,34 +581,6 @@ test('resetForNewSession: sideAttr скидається (carIdx-маппінг �
 
   core.resetForNewSession(state);
 
-  assert.equal(state.sideAttr.leftIdx, null);
-  assert.equal(state.sideAttr.rightIdx, null);
-});
-
-test('resetForNewSession: detection history зберігається', () => {
-  const state = core.makeState();
-  state.history.set(1, [{ t: 100, delta: 5 }]);
-
-  core.resetForNewSession(state);
-
-  assert.equal(state.history.size, 1,
-    'detection history ЗБЕРІГАЄТЬСЯ — resetForNewSession не повинен її чіпати (vs. resetForNewCar)');
-});
-
-// ---------- resetForNewCar ----------
-
-test('resetForNewCar: detection history + sideAttr + sideEntered обнулені', () => {
-  const state = core.makeState();
-  state.history.set(1, [{ t: 100, delta: 5 }]);
-  state.sideEntered = { left: 1000, right: null };
-  state.sideAttr.leftIdx = 3;
-  state.sideAttr.rightIdx = 7;
-
-  core.resetForNewCar(state);
-
-  assert.equal(state.history.size, 0, 'detection history скидається — carIdx-маппінг невалідний');
-  assert.equal(state.sideEntered.left, null);
-  assert.equal(state.sideEntered.right, null);
   assert.equal(state.sideAttr.leftIdx, null);
   assert.equal(state.sideAttr.rightIdx, null);
 });

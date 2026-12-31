@@ -94,7 +94,7 @@ function setSide(side, hasIt, data) {
   }
   fill.classList.add('active');
 
-  // Точка розширення для додаткових вторинних сигналів (twoLeft/twoRight, threeWide тощо):
+  // Точка розширення для додаткових вторинних сигналів (twoLeft/twoRight тощо):
   // додаємо клас на fill — CSS-анімація підхоплює решту.
   const twoSide = side === 'L' ? data.twoLeft : data.twoRight;
   fill.classList.toggle('two-car', !!twoSide && cfg?.twoCarPulse !== false);
