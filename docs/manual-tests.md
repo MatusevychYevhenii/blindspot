@@ -1,0 +1,50 @@
+# Manual tests
+
+`npm test` covers the detection maths, side attribution, config, frame reading, overlay key and updater states. `tests/e2e` (Windows CI) covers the real worker against a fake iRacing, the overlay window in mock mode with its switches and crash recovery, and an update download from a local server. The cases below need Windows, iRacing or eyes.
+
+## Install
+
+- [ ] Install over v0.3.1: colours, sizes, car length and widget position are kept.
+- [ ] A downloaded installer shows SmartScreen; "More info → Run anyway" works.
+- [ ] Icon is right in the installer, Start menu, tray, Alt-Tab and settings title bar.
+- [ ] A second launch only opens settings.
+- [ ] "Запускати з Windows" starts the app after a reboot, with the overlay full-screen.
+
+## In iRacing (borderless)
+
+- [ ] Bars draw over the game and clicks pass through them.
+- [ ] Auto-hide taskbar still pops up.
+- [ ] Car left, then car right: correct side; fill at the top when it is ahead, bottom when behind, height matching the view.
+- [ ] 3-wide: both bars, different fills, sides not swapped.
+- [ ] Two cars on one side: that bar pulses.
+- [ ] No leftover bar after the car leaves, after a tow, in the garage or after closing iRacing.
+- [ ] Garage and replay: note what bars and driver count show; nothing is stuck.
+- [ ] Driver count matches the session, without the pace car on a rolling start.
+- [ ] Session change (practice → race) and car change: bars and count still work.
+- [ ] Quit Blindspot while driving: no crash dialog.
+
+## Screen
+
+- [ ] 100%, 125%, 150% scaling: overlay covers the screen, bars centred, outlines complete.
+- [ ] Multi-monitor: bars on the primary display; change primary or resolution and they follow.
+- [ ] Unplug the monitor holding the settings window, reopen it: it is visible.
+- [ ] Driver count: snap buttons and scale keep it on screen.
+
+## Switches (turn off, check, turn on; no restart; survives restart)
+
+- [ ] `hideWhenClear` off: empty outlines stay.
+- [ ] `twoCarPulse` off: two cars on one side give a steady bar.
+- [ ] `showDriverCount` off: widget gone.
+- [ ] F12 registers: opens settings while iRacing has focus. If not, `runtime-errors` says it is taken.
+- [ ] Each hotkey switch off: that key does nothing and other programs can use it.
+- [ ] `telemetryDiag` off: live data block hidden.
+- [ ] `diagnosticLogs` off: diagnostic log files stop growing.
+- [ ] `checkUpdates` off: button inactive, status "вимкнено".
+
+## Updater (installed build)
+
+- [ ] Private repo: status says releases are unavailable, no popup.
+- [ ] Public repo, newer release published: found, tray shows "Update to v…".
+- [ ] Download → "Перезапустити і встановити": new version starts (finish the installer if it opens), settings kept.
+- [ ] Download, then quit instead: the new version is installed afterwards.
+- [ ] Offline: a status message, the app keeps working.

@@ -1,0 +1,71 @@
+# Features
+
+Defaults are from `config.js`. All changes apply without a restart. "Reset to defaults" restores every key here.
+
+## Overlap bars (no switch)
+
+A bar appears on the side where iRacing's `CarLeftRight` reports a car. The fill height is the overlap: full means door to door. It sits at the top when the other car is ahead and at the bottom when behind. The overlay shows no number.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `color`, `opacity` | `#ff8c1a`, `0.9` | fill |
+| `barWidth`, `barHeight` | `36`, `480` px | size; centred vertically |
+| `barInset` | `132` px | distance from the screen edge |
+| `borderRadius` | `8` | corners |
+| `borderColor`, `borderOpacity` | `#5a6a7a`, `0.25` | outline |
+| `carLength` | `4.7` m (3.5–6.5) | used for the overlap |
+| `searchRangeFactor` | `1.5` (1.0–3.0) | search distance in car lengths |
+
+Limits:
+- If iRacing does not report a car alongside, there is no bar.
+- One car length for everyone. A wrong value skews the fill: two 5.6 m cars 2.5 m apart show 47% instead of 55%.
+- 3-wide formed with no car alongside before it: which car is left or right is a guess.
+- Two cars on one side: the fill follows the nearer one.
+- Until the track length is known the bar is empty.
+- The fill trails the data by about 90 ms (CSS transition).
+- Primary display only. Exclusive fullscreen is not supported.
+
+## Hide when clear: `hideWhenClear` (`true`)
+
+With no car alongside, nothing is drawn. Off: both outlines stay on screen, also when iRacing is not connected.
+
+## Two-car pulse: `twoCarPulse` (`true`)
+
+The bar pulses when iRacing reports two cars on that side.
+
+## Driver count: `showDriverCount` (`true`)
+
+Helmet icon and the number of cars in the world, including yours and cars in the pits, without the pace car. Shown also in the garage; hidden when disconnected; `—` when unknown.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `driverCountLeft`, `driverCountTop` | `null` (8 px) | position, kept on screen |
+| `driverCountScale` | `1.0` (0.5–2.0) | size |
+| `driverCountColor` | `#ff8c1a` | icon and number |
+
+Limits: the "right", "bottom" and "centre" buttons use the size of the screen the settings window is on; "centre" puts the widget's top edge at mid-height. The mock shows `—`.
+
+## Hotkeys: `hotkeyToggle`, `hotkeySettings`, `hotkeyQuit` (all `true`)
+
+`Ctrl+Shift+H` shows or hides the overlay, `F12` opens settings (it does not close them), `Ctrl+Shift+Q` quits. Off releases the key. If another program or Windows holds a key, it is not registered and `runtime-errors` gets a line. The tray menu always works.
+
+## Live telemetry in settings: `telemetryDiag` (`true`)
+
+Connection state, `CarLeftRight`, distance to the nearest car, overlap %, tick counter and the iRSDK error if any. Use it to tell "not connected" from "nobody is alongside". An iRSDK load error is sent once at start, so a window opened later does not show it; check `irsdk-load-errors`.
+
+## Updates: `checkUpdates` (`true`)
+
+Settings → Оновлення. Installed app only. Checks 15 s after start and on button; downloads only on button; installs on "restart and install" or when you quit. A ready update adds "Update to v…" to the tray menu; there are no popups. Off: nothing is loaded or checked, a running download is cancelled. No periodic check. Needs a public repo (`release-flow.md`).
+
+## Diagnostic logs: `diagnosticLogs` (`true`)
+
+Writes SDK, field and spotter logs, kept 7 days on this PC only. When off, errors are still written.
+
+## Launch at startup (not a config key)
+
+Settings → Система. A Windows login item, off until you turn it on; installed app only.
+
+## Always on
+
+- One instance: a second launch opens the settings of the first.
+- Tray icon: click opens settings; menu has Settings, Show / Hide, Quit.

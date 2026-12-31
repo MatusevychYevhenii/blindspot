@@ -1,0 +1,480 @@
+// Electron main: керує overlay-вікном, settings-вікном, конфігом і телеметрією.
+
+const { app, BrowserWindow, ipcMain, globalShortcut, screen, Tray, Menu, nativeImage, shell } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const config = require('./config');
+const { keepDiagLine } = require('./lib/diag-line');
+const { overlayKey } = require('./lib/overlay-key');
+const { createUpdater } = require('./updater');
+const { startTelemetry, stopTelemetry, updateConfig: updateTelemetryConfig } = require('./telemetry');
+
+const APP_ICON_PATH = path.join(__dirname, 'assets', 'icon.png');
+
+// Повертає повний шлях до лог-файлу з датою у назві: <stem>-YYYY-MM-DD.log.
+// Дата береться по UTC — ISO-8601, завжди zero-padded.
+function logFilePath(stem) {
+  const date = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+  return path.join(app.getPath('logs'), `${stem}-${date}.log`);
+}
+
+// Lazy boot-header: на перший запис у кожен stem за поточний run дописуємо
+// boot-лінію (версія + electron/node/chrome/platform), потім сам рядок.
+// Раніше logBootHeader() писав header у ВСІ 7 stems безумовно — runtime-errors
+// та irsdk-load-errors зазвичай містили лише boot-лінії і нічого більше,
+// це шум, який маскував реальні помилки коли вони з'являлися.
+const bootedStems = new Set();
+let cachedBootLine = null;
+function bootLine() {
+  if (cachedBootLine === null) {
+    const v = process.versions || {};
+    cachedBootLine = `[${new Date().toISOString()}] [boot] blindspot v${app.getVersion()} ` +
+      `electron=${v.electron || '?'} node=${v.node || '?'} chrome=${v.chrome || '?'} ` +
+      `platform=${process.platform || '?'}\n`;
+  }
+  return cachedBootLine;
+}
+
+// Універсальний запис у датований лог-файл. Best-effort — IO-помилки не
+// мають перервати polling loop (telemetry) чи uncaughtException handler.
+// На перший запис у stem за run lazy-додаємо boot-header, щоб контекст
+// версії був перед першою подією.
+function appendLog(stem, line) {
+  try {
+    fs.mkdirSync(app.getPath('logs'), { recursive: true });
+    const filePath = logFilePath(stem);
+    if (!bootedStems.has(stem)) {
+      fs.appendFileSync(filePath, bootLine());
+      bootedStems.add(stem);
+    }
+    fs.appendFileSync(filePath, line);
+  } catch (_) {} // eslint-disable-line no-empty -- best-effort log
+}
+
+// Записуємо необроблені помилки main-процесу у runtime-errors-YYYY-MM-DD.log.
+// uncaughtException-handler може спрацювати ДО app.whenReady — appendLog
+// безпечний (mkdirSync recursive, errors swallowed).
+function logRuntimeError(label, err) {
+  appendLog('runtime-errors', `[${new Date().toISOString()}] ${label}: ${err && err.stack ? err.stack : String(err)}\n`);
+}
+
+// uncaughtException — фіксуємо і виходимо через app.exit, щоб quit-хуки
+// встигли зняти hotkeys/worker (best-effort: процес у непевному стані,
+// гарантій нема, але кращі шанси за process.exit, який обходить before-quit).
+process.on('uncaughtException', (err) => {
+  logRuntimeError('uncaughtException', err);
+  app.exit(1);
+});
+
+// unhandledRejection — фіксуємо, але процес живе далі.
+process.on('unhandledRejection', (reason) => {
+  logRuntimeError('unhandledRejection', reason);
+});
+
+// Блокування другого екземпляра: якщо app вже запущено, відкриваємо Settings
+// у першому екземплярі і одразу виходимо з другого.
+app.on('second-instance', () => {
+  createSettingsWindow(); // вже обробляє null і destroyed
+});
+
+if (!app.requestSingleInstanceLock()) {
+  // app.exit — синхронний вихід; loser-процес ще не має стану для cleanup,
+  // а app.quit() async і дає коду нижче (whenReady → worker, irsdk.startup) встигнути запуститись.
+  app.exit(0);
+}
+
+let overlayWin = null;
+let lastOverlayKey = null; // що overlay зараз показує; null = надіслати наступний кадр
+let settingsWin = null;
+let tray = null;
+
+// Прапор виходу: true коли app.quit() вже ініційовано (before-quit).
+// Потрібен щоб window-all-closed не скасовував явний вихід.
+let isQuitting = false;
+
+// Попередній стан спотера для логування переходів
+let prevSpotterState = null;
+
+// Повертає bounds, скориговані щоб вікно повністю потрапляло у робочу область дисплея.
+// Викликається перед show() settings-вікна, щоб воно не опинилося за межами екрана
+// після зміни роздільної здатності або підключення/відключення монітора.
+function clampWindowToBounds(win) {
+  const b = win.getBounds();
+  const display = screen.getDisplayMatching(b);
+  const wa = display.workArea;
+  const x = Math.max(wa.x, Math.min(b.x, wa.x + wa.width  - b.width));
+  const y = Math.max(wa.y, Math.min(b.y, wa.y + wa.height - b.height));
+  if (x !== b.x || y !== b.y) win.setBounds({ x, y, width: b.width, height: b.height });
+}
+
+function createOverlay() {
+  // Overlay завжди займає весь первинний дисплей (включно з панеллю задач).
+  // Рівень вікна — pop-up-menu (HWND_TOPMOST), а не screen-saver: обидва рівні
+  // не пробивають DXGI exclusive-fullscreen, але screen-saver блокує тригер-зону
+  // авто-приховування панелі задач Windows. pop-up-menu цього не робить.
+  const { bounds } = screen.getPrimaryDisplay();
+
+  overlayWin = new BrowserWindow({
+    x: bounds.x,
+    y: bounds.y,
+    width: bounds.width,
+    height: bounds.height,
+    transparent: true,
+    frame: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: false,
+    hasShadow: false,
+    focusable: false,
+    title: 'Blindspot',
+    icon: APP_ICON_PATH,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  // Windows обрізає нове вікно по робочій області (без панелі задач), і центр
+  // барів зсувається. Повторний setBounds ставить повний розмір.
+  fitOverlayToPrimaryDisplay();
+
+  // Без forward:true — він ставить глобальний low-level mouse hook, і кожен рух
+  // миші у Windows проходить через наш процес. Overlay мишу не обробляє.
+  overlayWin.setIgnoreMouseEvents(true);
+  overlayWin.setAlwaysOnTop(true, 'pop-up-menu');
+  overlayWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  overlayWin.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+
+  overlayWin.webContents.on('did-finish-load', () => {
+    overlayWin.webContents.send('config', config.get());
+    lastOverlayKey = null;
+  });
+
+  // Renderer може впасти разом з GPU-процесом (оновлення/збій драйвера). Без
+  // цього overlay мовчки зникає до перезапуску. Пауза — щоб не крутити цикл.
+  overlayWin.webContents.on('render-process-gone', (_e, details) => {
+    if (isQuitting || details.reason === 'clean-exit') return;
+    logRuntimeError('overlay render-process-gone', details.reason);
+    setTimeout(() => {
+      if (overlayWin && !overlayWin.isDestroyed()) overlayWin.webContents.reload();
+    }, 2000);
+  });
+}
+
+// Роздільність, масштаб або основний монітор змінились після старту (напр.
+// автозапуск з Windows, коли монітор ще вимкнений) — накриваємо його знову.
+function fitOverlayToPrimaryDisplay() {
+  if (!overlayWin || overlayWin.isDestroyed()) return;
+  const { bounds } = screen.getPrimaryDisplay();
+  const cur = overlayWin.getBounds();
+  if (['x', 'y', 'width', 'height'].some((k) => cur[k] !== bounds[k])) overlayWin.setBounds(bounds);
+}
+
+function createSettingsWindow() {
+  if (settingsWin && !settingsWin.isDestroyed()) {
+    // Клампимо перед показом — вікно могло опинитися за межами після зміни монітора.
+    clampWindowToBounds(settingsWin);
+    settingsWin.show();
+    settingsWin.focus();
+    return;
+  }
+  settingsWin = new BrowserWindow({
+    width: 520,
+    height: 760,
+    title: 'Blindspot — Settings',
+    backgroundColor: '#1c1f26',
+    autoHideMenuBar: true,
+    icon: APP_ICON_PATH,
+    webPreferences: {
+      preload: path.join(__dirname, 'preloadSettings.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  settingsWin.loadFile(path.join(__dirname, 'settings', 'settings.html'));
+  // Клампимо одразу після створення: нові вікна Electron можуть розміститися
+  // на вимкненому монітор або поза workArea якщо є saved position у ОС.
+  clampWindowToBounds(settingsWin);
+  settingsWin.on('closed', () => { settingsWin = null; });
+}
+
+function broadcastConfigChanged() {
+  const cfg = config.get();
+  if (overlayWin && !overlayWin.isDestroyed()) {
+    overlayWin.webContents.send('config', cfg);
+    lastOverlayKey = null;
+  }
+  if (settingsWin && !settingsWin.isDestroyed()) {
+    settingsWin.webContents.send('config:changed', cfg);
+  }
+  // Push detection params (carLength, searchRangeFactor) у telemetry-worker,
+  // щоб live-edit Детекція-секції не вимагав рестарту телеметрії.
+  try { updateTelemetryConfig(cfg); } catch (err) { logRuntimeError('broadcastConfigChanged → updateTelemetryConfig', err); }
+  applyFeatures(cfg);
+}
+
+function applyConfigToWindow(cfg) {
+  if (overlayWin && !overlayWin.isDestroyed()) {
+    overlayWin.webContents.send('config', cfg);
+    lastOverlayKey = null;
+  }
+  try { updateTelemetryConfig(cfg); } catch (err) { logRuntimeError('applyConfigToWindow → updateTelemetryConfig', err); }
+  applyFeatures(cfg);
+}
+
+function toggleVisibility() {
+  if (!overlayWin) return;
+  if (overlayWin.isVisible()) overlayWin.hide();
+  else overlayWin.showInactive(); // не забираємо фокус у гри
+}
+
+// Про нову версію повідомляємо лише рядком у меню трею — без спливаючих вікон.
+function refreshTrayMenu() {
+  if (!tray) return;
+  const { status, version } = updater.getStatus();
+  const ready = status === 'available' || status === 'downloaded';
+  tray.setContextMenu(Menu.buildFromTemplate([
+    ...(ready ? [{ label: `Update to v${version}…`, click: createSettingsWindow }] : []),
+    { label: 'Settings', click: createSettingsWindow },
+    { label: 'Show / Hide', click: toggleVisibility },
+    { type: 'separator' },
+    { label: 'Quit', click: () => app.quit() },
+  ]));
+}
+
+function setupTray() {
+  // Tray читає той самий PNG, що й вікна; nativeImage сам зменшує до 16-32px.
+  const icon = nativeImage.createFromPath(APP_ICON_PATH);
+  try {
+    tray = new Tray(icon);
+    tray.setToolTip('Blindspot');
+    refreshTrayMenu();
+    tray.on('click', createSettingsWindow);
+  } catch (e) {
+    console.warn('[main] tray не створився:', e.message);
+  }
+}
+
+// Гаряча клавіша → ключ вимикача в config і дія. unregisterAll() є у will-quit.
+const HOTKEYS = [
+  ['Control+Shift+H', 'hotkeyToggle', toggleVisibility],
+  ['F12', 'hotkeySettings', createSettingsWindow],
+  ['Control+Shift+Q', 'hotkeyQuit', () => app.quit()],
+];
+const hotkeyState = {}; // що вже застосовано: config міняється на кожен рух слайдера
+
+function applyHotkeys(cfg) {
+  for (const [key, field, handler] of HOTKEYS) {
+    if (hotkeyState[field] === cfg[field]) continue;
+    hotkeyState[field] = cfg[field];
+    if (!cfg[field]) globalShortcut.unregister(key);
+    // false = клавішу вже зайняла інша програма (або Windows, як буває з F12).
+    else if (!globalShortcut.register(key, handler)) logRuntimeError('hotkey', `${key} is taken, not registered`);
+  }
+}
+
+// Застосовує вимикачі функцій: при старті і на кожну зміну config, без рестарту.
+function applyFeatures(cfg) {
+  applyHotkeys(cfg);
+  updater.setEnabled(app.isPackaged && cfg.checkUpdates);
+  if (!cfg.diagnosticLogs) prevSpotterState = null; // після ввімкнення лог почнеться заново
+}
+
+// ------- IPC handlers (реєструються на module scope, до app.whenReady) -------
+ipcMain.handle('config:get', () => config.get());
+ipcMain.handle('config:set', (_e, patch) => {
+  const next = config.set(patch || {});
+  applyConfigToWindow(next);
+  return next;
+});
+ipcMain.handle('config:reset', () => {
+  const next = config.reset();
+  broadcastConfigChanged();
+  return next;
+});
+
+// Відкрити папку логів у провіднику файлів.
+ipcMain.handle('logs:openFolder', () => {
+  shell.openPath(app.getPath('logs'));
+});
+
+// ------- Version, updates -------
+const UPDATE_CHECK_DELAY_MS = 15000; // автозапуск з Windows: даємо мережі піднятись
+const updater = createUpdater({
+  load: () => require('electron-updater'),
+  onStatus: (status) => {
+    if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send('update:status', status);
+    if (status.status !== 'downloading') refreshTrayMenu();
+  },
+  log: (line) => logRuntimeError('update', line),
+});
+ipcMain.handle('app:version', () => app.getVersion());
+ipcMain.handle('update:get', () => (app.isPackaged ? updater.getStatus() : { status: 'dev-mode' }));
+ipcMain.handle('update:check', () => updater.check());
+ipcMain.handle('update:download', () => updater.download());
+ipcMain.handle('update:install', () => updater.install());
+
+// ------- Startup -------
+ipcMain.handle('startup:get', () => {
+  if (!app.isPackaged) return { ok: false, reason: 'dev-mode' };
+  return app.getLoginItemSettings().openAtLogin;
+});
+ipcMain.handle('startup:set', (_e, enable) => {
+  if (!app.isPackaged) return { ok: false, reason: 'dev-mode' };
+  app.setLoginItemSettings({ openAtLogin: Boolean(enable) });
+  return { ok: true };
+});
+
+// Видаляє лог-файли з датованою назвою (<stem>-YYYY-MM-DD.log) старіші за 7 днів.
+// Запускається один раз при старті. Best-effort — не блокуємо запуск при помилках.
+function pruneOldLogs() {
+  const dir = app.getPath('logs');
+  if (!fs.existsSync(dir)) return;
+  const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  let files;
+  try { files = fs.readdirSync(dir); } catch { return; }
+  for (const f of files) {
+    if (!/\d{4}-\d{2}-\d{2}\.log$/.test(f)) continue;
+    try {
+      const full = path.join(dir, f);
+      if (fs.statSync(full).mtimeMs < cutoff) fs.unlinkSync(full);
+    } catch { /* окремі помилки не переривають цикл */ }
+  }
+}
+
+// ------- Lifecycle -------
+app.whenReady().then(() => {
+  // Порядок boot: pruneOldLogs → security hooks → config.init →
+  //   createOverlay → setupTray → applyFeatures → startTelemetry
+
+  // Прунінг старих датованих логів — найперше, до будь-якого write через logIrsdk*/logRuntimeError.
+  pruneOldLogs();
+
+  // Безпека: блокуємо будь-яку навігацію та open-window — overlay/settings ніколи не
+  // відкривають зовнішні URL. Якщо колись з'явиться кнопка "відкрити в браузері",
+  // маршрутимо її через shell.openExternal з явним allowlist'ом.
+  app.on('web-contents-created', (_event, wc) => {
+    wc.on('will-navigate', (e) => e.preventDefault());
+    wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  });
+
+  config.init(app.getPath('userData'));
+
+  createOverlay();
+  for (const ev of ['display-metrics-changed', 'display-added', 'display-removed']) {
+    screen.on(ev, fitOverlayToPrimaryDisplay);
+  }
+  setupTray();
+  applyFeatures(config.get());
+  setTimeout(() => updater.check(), UPDATE_CHECK_DELAY_MS);
+
+  // Telemetry pipeline. Дублюємо payload в settings для діагностичної панелі —
+  // щоб користувач міг бачити чи дані з iRacing тікають взагалі.
+  try {
+    startTelemetry((data) => {
+      const key = overlayKey(data);
+      if (key !== lastOverlayKey && overlayWin && !overlayWin.isDestroyed()) {
+        lastOverlayKey = key;
+        overlayWin.webContents.send('telemetry', data);
+      }
+      const features = config.get();
+      if (features.telemetryDiag && settingsWin && !settingsWin.isDestroyed()) {
+        settingsWin.webContents.send('telemetry', data);
+      }
+      if (!features.diagnosticLogs) return;
+
+      // Логування переходів стану спотера (тільки при змінах)
+      const SPOTTER_FIELDS = ['connected', 'onTrack', 'hasLeft', 'hasRight', 'twoLeft', 'twoRight', 'threeWide'];
+      if (prevSpotterState === null) {
+        // Перший фрейм — ініціалізуємо без логування окремих полів
+        logSpotterEvent('[startup] spotter-events log started');
+        prevSpotterState = {};
+        for (const f of SPOTTER_FIELDS) prevSpotterState[f] = data[f];
+      } else {
+        for (const f of SPOTTER_FIELDS) {
+          if (data[f] !== prevSpotterState[f]) {
+            logSpotterEvent(`${f}: ${prevSpotterState[f]} → ${data[f]}`);
+            prevSpotterState[f] = data[f];
+          }
+        }
+      }
+    }, () => config.get(), (errMessage) => {
+      // iRSDK не завантажився — фіксуємо у лог-файл, щоб юзер міг його надіслати.
+      // Шлях: %APPDATA%\blindspot\logs\irsdk-load-errors.log на Windows.
+      logIrsdkError(errMessage);
+    }, {
+      // Перший Telemetry-кадр від реального iRSDK — пишемо у файл повний
+      // список ключів. Допомагає діагностувати проблеми з полями iRSDK.
+      onFieldsFirstSeen: (keys) => logIrsdkFields(keys),
+      // Діагностика stuck-state (sessionStatusOK ніколи не True):
+      // boot/transitions/heartbeat пишемо у irsdk-diagnostics.log,
+      // щоб у баг-репорті було видно «петля жива, SDK мовчить».
+      onDiag: (line) => logIrsdkDiag(line),
+      // Версія app — для [boot]-діагу у worker'і. У telemetry.js пробрасується
+      // у workerData. Однакове значення вже є у main-side logBootHeader().
+      appVersion: app.getVersion(),
+      // Помилки worker.postMessage (initial config / updateConfig)
+      // — маршрутимо у runtime-errors-YYYY-MM-DD.log, щоб «мертвий worker»
+      // не лишався невидимим.
+      onWorkerSendError: (label, err) => logRuntimeError(label, err),
+    });
+  } catch (e) {
+    console.error('[telemetry] startTelemetry threw:', e);
+  }
+});
+
+// Спеціалізовані log-врапери. Кожен — однорядкова обгортка над appendLog,
+// що додає таймстамп і префікс. Lazy boot-header пишеться у appendLog при
+// першому записі у stem за run.
+function logIrsdkError(message) {
+  appendLog('irsdk-load-errors', `[${new Date().toISOString()}] iRSDK load failed: ${message}\n`);
+}
+
+// irsdk-fields: одна лінія зі списком ключів iRSDK на кожен успішний запуск
+// з реальною телеметрією. Append-only зберігає історію між запусками — корисно
+// якщо iRSDK раптом змінить іменування між сезонами (diff покаже зникле/нове).
+function logIrsdkFields(keys) {
+  if (!config.get().diagnosticLogs) return;
+  appendLog('irsdk-fields', `[${new Date().toISOString()}] iRSDK fields seen: ${keys.join(', ')}\n`);
+}
+
+// irsdk-diagnostics: стрічковий лог від telemetry.js про boot, sessionStatusOK
+// transitions, періодичні heartbeats і прихід першого Telemetry-кадру.
+// Канал «що робить SDK у проді» — без нього stuck-state (irsdk-node завантажений,
+// але sessionStatusOK завжди false) невидимий.
+function logIrsdkDiag(line) {
+  if (!keepDiagLine(line, config.get().diagnosticLogs)) return;
+  appendLog('irsdk-diagnostics', `[${new Date().toISOString()}] ${line}\n`);
+}
+
+// spotter-events: одна подія переходу спотера за рядок. Тригер — зміна
+// одного з SPOTTER_FIELDS (connected/onTrack/hasLeft/hasRight/twoLeft/
+// twoRight/threeWide), не per-frame.
+function logSpotterEvent(msg) {
+  appendLog('spotter-events', `[${new Date().toISOString()}] ${msg}\n`);
+}
+
+app.on('before-quit', () => {
+  // Встановлюємо прапор щоб window-all-closed пропустив quit далі
+  isQuitting = true;
+});
+
+app.on('window-all-closed', (e) => {
+  // Тримаємось у tray якщо не ініційовано явний вихід (app.quit)
+  if (!isQuitting) e.preventDefault?.();
+});
+
+let telemetryStopped = false;
+app.on('will-quit', (e) => {
+  globalShortcut.unregisterAll();
+  if (telemetryStopped) return;
+  // Чекаємо, поки worker вийде з native-коду, і лише тоді завершуємо процес.
+  e.preventDefault();
+  stopTelemetry().finally(() => {
+    telemetryStopped = true;
+    app.quit();
+  });
+});

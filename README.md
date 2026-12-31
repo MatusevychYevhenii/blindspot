@@ -1,0 +1,80 @@
+# Blindspot
+
+A Windows overlay for iRacing. When a car is alongside, a bar appears on the left or right of the screen, and the **fill of the bar shows how much that car overlaps you**. A full bar means door to door. The fill sits at the top when the other car is ahead and at the bottom when it is behind. There is no percent number on the overlay.
+
+iRacing's built-in Visual Spotter only lights LEFT / RIGHT; it does not show the amount.
+
+## Install
+
+Windows only.
+
+1. Download `Blindspot-Setup-X.Y.Z.exe` from this repo's GitHub Releases.
+2. Run it. The installer is unsigned, so Windows SmartScreen may warn: click **More info → Run anyway**.
+3. If it asks who to install for, "Only for me" needs no admin rights.
+4. Start Blindspot, then iRacing.
+
+Use **borderless** display mode in iRacing. Exclusive fullscreen is not supported: the overlay cannot draw over it. The bars appear on your primary monitor.
+
+Blindspot stays in the system tray. Click the icon for settings; right-click to hide the overlay or quit.
+
+## Set your car length
+
+Set **Settings → Детекція → Довжина машини** for your car class. The overlap is calculated from it. Rough values: F4 4.4 m, GT3 4.7 m (default), LMP 5.0 m, NASCAR 5.3 m.
+
+## Hotkeys
+
+| Key | Action |
+|---|---|
+| `F12` | Open settings |
+| `Ctrl+Shift+H` | Show / hide the overlay |
+| `Ctrl+Shift+Q` | Quit |
+
+## Features and switches
+
+The bars are always on. Everything else can be turned on or off in settings.
+
+| Feature | Default |
+|---|---|
+| Hide the bars when nobody is alongside | on |
+| Pulse when two cars are on one side | on |
+| Driver count (helmet and number) | on |
+| `Ctrl+Shift+H` hotkey | on |
+| `F12` hotkey | on |
+| `Ctrl+Shift+Q` hotkey | on |
+| Live telemetry in the settings window | on |
+| Updates from inside the app | on |
+| Diagnostic logs (kept 7 days on your PC) | on |
+| Start with Windows | off |
+
+Bar colour, size, position and opacity are in settings too.
+
+## Updating
+
+- Installing a new version over an old one keeps your settings (stored in `%APPDATA%\blindspot`).
+- **v0.3.1 and older** must be updated by hand once, with the installer from GitHub Releases.
+- Later versions update from **Settings → Оновлення**: check, download, then restart and install. Nothing is downloaded until you press the button.
+
+## Problems
+
+If no bar appears, open Settings → Телеметрія: it shows whether iRacing is connected and what its spotter reports. Logs: Settings → Система → «Відкрити папку логів».
+
+## Development
+
+```
+npm install
+npm run start:mock   # simulated telemetry, no iRacing needed
+npm start            # real iRacing (Windows)
+npm test             # unit tests
+npm run lint
+npm run build        # local Windows installer, does not publish
+```
+
+See `CLAUDE.md`, `docs/architecture.md` and `docs/release-flow.md`.
+
+## License and credits
+
+[MIT](LICENSE). Third-party notices: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+Helmet icon by Delapouite from [game-icons.net](https://game-icons.net), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), recoloured.
+
+iRacing is a trademark of its owner. This project is not affiliated with it.

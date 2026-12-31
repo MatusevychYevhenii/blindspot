@@ -1,0 +1,82 @@
+# Architecture notes
+
+What a maintainer needs beyond `CLAUDE.md`.
+
+## Worker messages
+
+| Direction | `type` | `payload` |
+|---|---|---|
+| main → worker | `config` | `carLength`, `searchRangeFactor`, `showDriverCount`, `diagnosticLogs` |
+| main → worker | `shutdown` | none |
+| worker → main | `telemetry` | frame, or `{ connected: false }` |
+| worker → main | `diag` | log line |
+| worker → main | `fields` | sorted iRSDK variable names, once per run |
+| worker → main | `irsdkError` | load or `startSDK()` error |
+
+The worker writes no files; main owns all disk I/O. With `diagnosticLogs` off it posts only error lines (`lib/diag-line.js`).
+
+On Windows there is no mock fallback. If `irsdk-node` fails to load or the worker dies, main emits `{ connected: false, irsdkError }` and nothing restarts the worker until the app restarts.
+
+On quit, `will-quit` is held until the worker exits, 1 s at most.
+
+## Per-frame processing
+
+- Candidates: up to two cars within `carLength * searchRangeFactor` metres. Cars on pit road, in a pit stall, approaching the pits or not in the world are skipped; off-track cars count.
+- The player is `PlayerCarIdx`, with `CamCarIdx` only as a fallback when it is missing.
+- If the player is not in the frame arrays, the worker sends a blank frame so no old bar stays on screen.
+- The same poll error is logged once, and the bars are blanked.
+- While disconnected, a `{ connected: false, sdkLoaded: true }` heartbeat goes out about once a second.
+- Session string (`TrackLength`, pace car indices) is read when `SessionNum` changes, after a reconnect, and every 60 frames while the track length is still unknown.
+- `frame-reader.js` does a full read on the first frame, on a new connection or when the variable layout changes (another car). It only asks for variables that exist: a missing one crashes the native module.
+- `closingRate`, `sideTime`, `threeWide` and `resetForNewCar()` are computed or exported but nothing draws or calls them in the app (some go to logs or tests only).
+
+The settings window gets every frame (when `telemetryDiag` is on); the overlay only changed ones. The top-level `overlap` and `deltaMeters` describe the nearest car and feed the settings panel; the bars use `overlapLeft/Right` and `phaseLeft/Right`.
+
+## Mock
+
+An 8 s cycle: clear, car left, 3-wide, car right, with different fills per side. Differences from real data: the left bar pulses during 3-wide, the right bar never pulses, and there is no driver count.
+
+## Persisted state
+
+- `%APPDATA%\blindspot\config.json`: written on every settings change (no atomic write). An unreadable file means defaults.
+- Values are not type or range checked, only key names.
+- `x`, `y`, `width`, `height` in `DEFAULTS` are unused and kept only so old files pass the filter.
+- "Launch at startup" is a Windows login item, not a config key; "reset to defaults" leaves it.
+- `name` and `appId` in `package.json` decide the settings folder and upgrade-in-place. Do not change them.
+
+## Logs
+
+In `app.getPath('logs')` (`%APPDATA%\blindspot\logs`), named `<stem>-YYYY-MM-DD.log` (UTC). Each stem gets a `[boot]` version line on its first write of a run. Files older than 7 days are deleted at start. See the table in `release-flow.md`.
+
+Reading them:
+- Start with `irsdk-diagnostics`: `[transition]` shows connect and disconnect, `[heartbeat]` shows the SDK state while no data arrives, `[session]` the track length, `[lr]` every `CarLeftRight` change.
+- Several `[boot]` lines at the same moment mean the single-instance guard failed.
+
+## `lib/`
+
+| File | Content |
+|---|---|
+| `detection.js` | nearest cars, closing rate, track length, driver count |
+| `state.js` | state factory and resets |
+| `process.js` | one frame in, payload out; side attribution |
+| `session.js` | fields from the raw session string |
+| `frame-reader.js` | reads selected iRSDK variables |
+| `diag-line.js` | which log lines survive with diagnostic logs off |
+| `overlay-key.js` | "would the overlay look different" |
+| `color.js` | `hexToRgba`; loaded by the overlay with `<script>` and by tests with `require` |
+
+Outside `lib/`, `updater.js` also has no Electron dependency: `load()` is injected, so tests use a fake.
+
+## Window details
+
+- `screen-saver` level was dropped because it blocks the auto-hide taskbar; no level draws over exclusive fullscreen.
+- Windows clips a new window to the work area, so `createOverlay()` sets the bounds a second time.
+- The settings window is moved back into a visible work area each time it is shown.
+- Closing windows keeps the app in the tray; only an explicit quit ends it.
+
+## Icon
+
+`assets/icon.svg` is the source. Regenerate the PNG (used by windows, tray and installer):
+`convert -background none assets/icon.svg assets/icon.png`
+
+The driver count helmet is inlined in `renderer/index.html`.

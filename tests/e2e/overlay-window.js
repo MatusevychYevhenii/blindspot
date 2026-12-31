@@ -1,0 +1,101 @@
+// Запускає справжній main.js у mock-режимі й перевіряє overlay-вікно.
+//   npx electron tests/e2e/overlay-window.js [файл.png]     (лише Windows CI)
+const { app, BrowserWindow, globalShortcut, screen } = require('electron');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+process.env.IRACING_MOCK = '1';
+const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'blindspot-e2e-'));
+app.setPath('userData', userData);
+app.setPath('logs', path.join(userData, 'logs'));
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(what, fn) {
+  for (let i = 0; i < 100; i++) {
+    // executeJavaScript, надісланий під час перезавантаження сторінки, може не
+    // завершитись ніколи — тому кожна спроба має власний ліміт.
+    if (await Promise.race([Promise.resolve(fn()).catch(() => false), sleep(1000)])) return;
+    await sleep(100);
+  }
+  throw new Error('timeout: ' + what);
+}
+const bail = (e) => { console.error(e); app.exit(1); };
+setTimeout(() => bail(new Error('overlay-window test: global timeout')), 75000);
+
+require('../../main.js');
+
+app.whenReady().then(async () => {
+  await until('overlay window', () => BrowserWindow.getAllWindows().length === 1);
+  const win = BrowserWindow.getAllWindows()[0];
+  const js = (code) => win.webContents.executeJavaScript(code);
+  const primary = screen.getPrimaryDisplay().bounds;
+
+  assert.deepEqual(win.getBounds(), primary, 'covers the primary display');
+  assert.equal(win.isAlwaysOnTop(), true);
+  assert.equal(win.isFocusable(), false);
+
+  // Mock проходить усі фази за 8 с: лівий бар, обидва, правий.
+  const bar = (id) => js(`document.getElementById('${id}').classList.contains('visible')`);
+  const height = (id) => js(`parseInt(document.getElementById('${id}').style.height)`);
+  await until('left bar with a fill', async () => (await bar('leftBar')) && (await height('leftFill')) > 20);
+  if (process.argv.at(-1).endsWith('.png')) {
+    fs.writeFileSync(process.argv.at(-1), (await win.webContents.capturePage()).toPNG());
+  }
+  await until('right bar only', async () => (await bar('rightBar')) && !(await bar('leftBar')));
+  await until('all clear', async () => !(await bar('rightBar')) && !(await bar('leftBar')));
+
+  // Віджет водіїв: одна вісь не чіпає іншу, «право/низ» лишає його на екрані.
+  const { DEFAULTS } = require('../../config');
+  const widget = async (patch) => {
+    win.webContents.send('config', { ...DEFAULTS, ...patch });
+    await sleep(300);
+    return js(`(() => { const r = document.getElementById('driverCountWidget').getBoundingClientRect();
+      return { left: r.left, top: r.top, right: innerWidth - r.right, bottom: innerHeight - r.bottom }; })()`);
+  };
+  let r = await widget({ driverCountLeft: 300 });
+  assert.deepEqual([r.left, r.top], [300, 8]);
+  r = await widget({ driverCountLeft: primary.width, driverCountTop: primary.height, driverCountScale: 2 });
+  assert.ok(Math.abs(r.right - 8) < 1 && Math.abs(r.bottom - 8) < 1, JSON.stringify(r));
+
+  // Зміна дисплея повертає вікно на весь екран.
+  win.setBounds({ x: 0, y: 0, width: 640, height: 480 });
+  screen.emit('display-metrics-changed', {}, screen.getPrimaryDisplay(), ['bounds']);
+  await sleep(200);
+  assert.deepEqual(win.getBounds(), primary, 'refits after a display change');
+
+  // Вимикачі діють одразу і зберігаються: вимикаємо все через справжнє вікно налаштувань.
+  app.emit('second-instance');
+  const settings = BrowserWindow.getAllWindows().find((w) => w !== win);
+  const inSettings = (code) => settings.webContents.executeJavaScript(code);
+  const ticks = () => inSettings(`Number(document.getElementById('diagTicks').textContent)`);
+  await until('live data in settings', async () => (await ticks()) > 0);
+  const combo = 'Control+Shift+H';
+  assert.equal(globalShortcut.isRegistered(combo), true);
+  const clickAll = (ids) => inSettings(`for (const id of ${JSON.stringify(ids)}) document.getElementById(id).click()`);
+  const switches = ['showDriverCount', 'twoCarPulse', 'hotkeyToggle', 'hotkeySettings', 'hotkeyQuit', 'checkUpdates', 'telemetryDiag', 'diagnosticLogs'];
+  await clickAll(switches);
+  await until('hotkey off', () => !globalShortcut.isRegistered(combo));
+  await sleep(300);
+  const saved = JSON.parse(fs.readFileSync(path.join(userData, 'config.json'), 'utf8'));
+  for (const k of switches) assert.equal(saved[k], false, k + ' saved as off');
+  const before = await ticks();
+  await sleep(300);
+  assert.equal(await ticks(), before, 'no telemetry to settings when the live data is off');
+  assert.equal(await inSettings(`document.getElementById('diagBody').offsetHeight`), 0);
+  assert.equal(await js(`document.getElementById('driverCountWidget').offsetHeight`), 0);
+  await until('bars with everything off', () => bar('leftBar'));
+  await clickAll(switches);
+  await until('hotkey back on', () => globalShortcut.isRegistered(combo));
+  await until('live data again', async () => (await ticks()) > before);
+  settings.close();
+
+  // Renderer впав → overlay повертається сам і знову малює бари.
+  win.webContents.forcefullyCrashRenderer();
+  await sleep(500);
+  await until('bars after a renderer crash', () => bar('leftBar'));
+
+  console.log('overlay window ok, electron', process.versions.electron);
+  app.exit(0);
+}).catch(bail);

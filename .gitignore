@@ -1,0 +1,16 @@
+node_modules/
+dist/
+out/
+release/
+*.log
+npm-debug.log*
+.DS_Store
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+*.tsbuildinfo
+.claude/worktrees/
+.claude/settings.local.json
+.superpowers/

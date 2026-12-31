@@ -1,0 +1,57 @@
+{
+  "name": "blindspot",
+  "version": "0.4.0",
+  "description": "Blindspot — iRacing spotter overlay showing left/right car overlap",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MatusevychYevhenii/blindspot.git"
+  },
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "start:mock": "cross-env IRACING_MOCK=1 electron .",
+    "build": "electron-builder --win --publish never",
+    "test": "node --test \"tests/*.test.js\"",
+    "lint": "eslint .",
+    "postinstall": "electron-builder install-app-deps"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.12",
+    "irsdk-node": "^4.4.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "cross-env": "^10.1.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1"
+  },
+  "build": {
+    "appId": "app.blindspot.spotter",
+    "productName": "Blindspot",
+    "publish": {
+      "provider": "github",
+      "owner": "MatusevychYevhenii",
+      "repo": "blindspot"
+    },
+    "extraFiles": [
+      "LICENSE",
+      "THIRD-PARTY-NOTICES.md"
+    ],
+    "asarUnpack": [
+      "node_modules/@irsdk-node/native/prebuilds/**/*"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.png",
+      "artifactName": "${productName}-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false
+    }
+  }
+}

@@ -1,0 +1,72 @@
+name: ci
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    # Запінено на windows-2022 (VS 2022): windows-latest з ~2026-06 редіректить на
+    # windows-2025-vs2026, і новий MSVC падає з Internal Compiler Error (C1001,
+    # constexpr.cpp) при node-gyp rebuild @irsdk-node/native (napi-inl.h:4724).
+    # Розпінити після фіксу node-addon-api / образу runner'а.
+    runs-on: windows-2022
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # @irsdk-node/native — постачається з pre-built .node бінарниками (win32-x64, win32-arm64).
+      # Якщо npm не встановив пакет або бінарники відсутні — збірка пройде, але runtime
+      # впаде без iRacing. Цей gate ловить таку регресію тут, а не на машині користувача.
+      - name: Verify @irsdk-node/native binaries present
+        shell: bash
+        run: |
+          test -d node_modules/@irsdk-node/native || { echo "@irsdk-node/native missing"; exit 1; }
+          find node_modules/@irsdk-node/native/prebuilds -name '*.node' | grep -q . || { echo "@irsdk-node/native has no prebuilt .node binary"; exit 1; }
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Run unit tests
+        run: npm test
+
+      # Справжній native-модуль і worker проти імітації iRacing у shared memory.
+      - name: End-to-end telemetry test
+        run: node tests/e2e/worker-e2e.js
+
+      - name: Overlay window test (mock telemetry)
+        run: npx electron tests/e2e/overlay-window.js "$env:RUNNER_TEMP/overlay.png"
+
+      - name: Updater test (local feed)
+        run: npx electron tests/e2e/updater.js
+
+      - name: Keep the overlay screenshot
+        if: success() || failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: overlay-screenshot
+          path: ${{ runner.temp }}/overlay.png
+          if-no-files-found: ignore
+          retention-days: 3
+
+      # Статична перевірка синтаксису по всіх first-party JS-файлах.
+      # Виключаємо node_modules та dist — ловимо лише власний код.
+      - name: Static syntax check
+        shell: bash
+        run: |
+          find . -path ./node_modules -prune -o -path ./dist -prune -o -name '*.js' -print | xargs -I{} node --check {}

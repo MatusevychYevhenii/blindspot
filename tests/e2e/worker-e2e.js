@@ -1,0 +1,76 @@
+// Справжній telemetry-worker + native irsdk проти FakeSim.cs. Лише Windows.
+//   node tests/e2e/worker-e2e.js [шлях до кореня застосунку] [--measure-only]
+const { Worker } = require('node:worker_threads');
+const { spawn } = require('node:child_process');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+
+const measureOnly = process.argv.includes('--measure-only');
+const root = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) || path.join(__dirname, '../..'));
+const cs = path.join(__dirname, 'FakeSim.cs').replaceAll("'", "''");
+const sim = spawn('pwsh', ['-NoProfile', '-Command',
+  `$ErrorActionPreference='Stop'; Add-Type -TypeDefinition (Get-Content -Raw '${cs}'); [FakeSim]::Run()`],
+{ stdio: ['ignore', 'pipe', 'inherit'] });
+
+const events = [];
+let started = false;
+let cpu = null;
+let worker = null;
+let exitCode = null;
+const probe = new SharedArrayBuffer(16);
+const probed = new Float64Array(probe);
+
+sim.stdout.on('data', () => {
+  if (started) return;
+  started = true;
+  worker = new Worker(path.join(root, 'telemetry-worker.js'), {
+    workerData: { appVersion: 'e2e', probe },
+    execArgv: ['--require', path.join(__dirname, 'probe.js')],
+  });
+  worker.on('exit', (c) => { exitCode = c; });
+  worker.on('message', (m) => events.push({ at: performance.now(), ...m }));
+  worker.on('error', (e) => { console.error('worker crashed:', e); process.exit(1); });
+  // Вікно вимірювання: 2..7 с усередині фази A, після прогріву.
+  setTimeout(() => { cpu = { from: performance.now(), busy: probed[0], frames: probed[1] }; }, 2000);
+  setTimeout(() => {
+    cpu.to = performance.now();
+    cpu.perFrame = (probed[0] - cpu.busy) / (probed[1] - cpu.frames);
+    cpu.percent = (probed[0] - cpu.busy) / (cpu.to - cpu.from) * 100;
+  }, 7000);
+});
+
+sim.on('exit', async (code) => {
+  if (code !== 0 || !started) { console.error('fake sim failed, exit', code); process.exit(1); }
+  const tel = events.filter((e) => e.type === 'telemetry');
+  const window = tel.filter((e) => e.at >= cpu.from && e.at < cpu.to);
+  const seconds = (cpu.to - cpu.from) / 1000;
+  const gaps = window.slice(1).map((e, i) => e.at - window[i].at).sort((a, b) => a - b);
+  console.log(`RESULT ${path.basename(root)}: ${(window.length / seconds).toFixed(1)} frames/s of 60, ` +
+    `work ${cpu.perFrame.toFixed(2)} ms/frame = ${cpu.percent.toFixed(1)}% of one core, gap p95 ${gaps[Math.floor(gaps.length * 0.95)]?.toFixed(1)} ms, max ${gaps.at(-1)?.toFixed(1)} ms`);
+  const diag = events.filter((e) => e.type === 'diag').map((e) => e.payload);
+  const p = tel.map((e) => e.payload);
+  const left = p.filter((x) => x.hasLeft);
+  const right = p.filter((x) => x.hasRight);
+  const range = (list, key) => [Math.min(...list.map((x) => x[key])), Math.max(...list.map((x) => x[key]))];
+  console.log(`left n=${left.length} overlap=${range(left, 'overlapLeft')}; right n=${right.length} overlap=${range(right, 'overlapRight')}`);
+  // terminate() посеред native-виклику валить увесь процес, тому просимо
+  // worker зупинитись самому — так само робить stopTelemetry().
+  worker.postMessage({ type: 'shutdown' });
+  await new Promise((r) => setTimeout(r, 500));
+  if (measureOnly) process.exit(0);
+
+  console.log(diag.join('\n'));
+  // Перехід через старт/фініш, float32 і native-читання: похибка до 1%.
+  const near = (list, key, want) => list.every((x) => Math.abs(x[key] - want) < 0.01);
+  assert.ok(left.length > 300 && near(left, 'overlapLeft', 0.7), 'phase A: 70% on the left');
+  assert.ok(left.every((x) => x.phaseLeft === 1 && !x.hasRight), 'phase A: car ahead, left only');
+  assert.ok(right.length > 100 && near(right, 'overlapRight', 0.5), 'phase B: 50% on the right');
+  assert.ok(right.every((x) => x.phaseRight === -1 && !x.hasLeft), 'phase B: car behind, right only');
+  assert.equal(right.at(-1).driverCount.total, 59, 'pace car excluded');
+  const lastLeft = p.lastIndexOf(left.at(-1));
+  const firstRight = p.indexOf(right[0]);
+  assert.ok(p.slice(lastLeft, firstRight).some((x) => x.connected === false), 'disconnect reported between sessions');
+  assert.ok(!diag.some((d) => d.startsWith('[error]')), 'no poll errors');
+  assert.equal(exitCode, 0, 'worker stops by itself on shutdown');
+  console.log('e2e ok');
+});
