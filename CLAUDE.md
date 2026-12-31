@@ -20,7 +20,7 @@ More detail: `docs/architecture.md`, `docs/features.md`, `docs/release-flow.md`,
 
 **Two windows, two preloads.** Keep them separate: the overlay only listens.
 - Overlay (`renderer/`, `preload.js` → `window.overlay`): transparent, frameless, click-through, not focusable, no taskbar entry, level `pop-up-menu`, covers the whole primary display and refits on display changes. Reloads if its renderer crashes.
-- Settings (`settings/`, `preloadSettings.js` → `window.settings`): opened from the tray, Ctrl+Shift+F9 or a second launch. Every change applies live.
+- Settings (`settings/`, `preloadSettings.js` → `window.settings`): opened from the tray, its hotkey or a second launch. Every change applies live.
 
 **Config** (`config.js`): flat JSON in `userData/config.json`, shallow-merged over `DEFAULTS`. `load()` and `set()` drop keys that are not in `DEFAULTS`. Call `init()` inside `app.whenReady()`.
 
@@ -31,6 +31,7 @@ More detail: `docs/architecture.md`, `docs/features.md`, `docs/release-flow.md`,
 - `lib/link.js`: live, stale or lost, by the time since the last frame.
 - `lib/frame-reader.js`: reads only the variables in `FIELDS`. A new iRSDK variable goes there (arrays also into `ARRAY_FIELDS`), or it is `undefined`.
 - `lib/telemetry-core.js`: facade over `detection.js`, `state.js`, `process.js`, `session.js`.
+- `lib/spotter-log.js`: what the bars showed, in words, for the log. It repeats the fill rules of `renderer/overlay.js`.
 - `lib/overlay-key.js`: `main.js` sends a frame to the overlay only when this key changes. A new drawn value must be added to the key.
 
 **Overlap and sides** (`lib/process.js`)
@@ -58,7 +59,9 @@ Every feature except the overlap bars has a boolean in `DEFAULTS` (list in `docs
 - No timer between reads in the worker. The SDK returns only the newest frame and Windows timers tick in steps of up to 15.6 ms, so a "16 ms" pause drops a third of the 60 frames per second. `tests/e2e/probe.js` makes timers that coarse on CI.
 - iRacing stalls for fractions of a second while loading. Judge the connection by time (`lib/link.js`), not by a count of missed reads.
 - No CSS transition on the bar fill: it only adds lag to data that arrives 60 times a second.
-- F12 cannot be a global hotkey: Windows reserves it for the debugger.
+- All log writes go through `lib/log-store.js`, which keeps the whole folder under 5 MB. Never append to a log file directly.
+- `globalShortcut.register()` always fails while shortcuts are suspended (settings suspend them while the user presses a new key) and throws on a malformed accelerator: use `isValidAccelerator()`.
+- F12 alone cannot be a global hotkey: Windows reserves it for the debugger.
 - `build.files` is an allowlist. A new top-level folder must be added there and in `scripts/check-package.js`.
 - No `forward: true` on `setIgnoreMouseEvents`: it installs a global mouse hook.
 - Do not use `getWeekendInfo()` / `getDriverInfo()`: they re-parse the whole YAML every call, and one odd driver name breaks it. Use `parseSessionString()`.

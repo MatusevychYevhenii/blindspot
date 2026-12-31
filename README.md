@@ -27,11 +27,11 @@ Set **Settings → Точність перекриття → Довжина ма
 
 | Key | Action |
 |---|---|
-| `Ctrl+Shift+F9` | Open settings |
+| `Ctrl+Shift+F9` (you can change it) | Open settings |
 | `Ctrl+Shift+H` | Show / hide the overlay |
 | `Ctrl+Shift+Q` | Quit |
 
-If another program already holds a key, settings say so next to it.
+If another program already holds a key, settings say so next to it. To change the settings hotkey, open settings from the tray icon, click the key next to «Відкрити налаштування» and press a new combination.
 
 ## Features and switches
 
@@ -43,11 +43,11 @@ The bars are always on. Everything else can be turned on or off in settings.
 | Pulse when two cars are on one side | on |
 | Driver count (car icon and number) | on |
 | `Ctrl+Shift+H` hotkey | on |
-| `Ctrl+Shift+F9` hotkey | on |
+| Settings hotkey | on |
 | `Ctrl+Shift+Q` hotkey | on |
 | Live telemetry in the settings window | on |
 | Updates from inside the app | on |
-| Diagnostic logs (kept 7 days on your PC) | on |
+| Diagnostic logs (up to 7 days and 5 MB in total, on your PC only) | on |
 | Start with Windows | off |
 
 Bar colour, size, position and opacity are in settings too.

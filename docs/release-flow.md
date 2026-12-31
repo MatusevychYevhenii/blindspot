@@ -25,7 +25,7 @@ The installed app reads this repo's latest published release (`build.publish` in
 
 ## Logs
 
-In `%APPDATA%\blindspot\logs`, `<stem>-YYYY-MM-DD.log`, kept 7 days. Settings → Програма → «Відкрити папку логів».
+In `%APPDATA%\blindspot\logs`, `<stem>-YYYY-MM-DD.log`, at most 5 MB in total and 7 days. Settings → Програма → «Відкрити папку логів».
 
 | Stem | Contents | With diagnostic logs off |
 |---|---|---|
@@ -33,4 +33,4 @@ In `%APPDATA%\blindspot\logs`, `<stem>-YYYY-MM-DD.log`, kept 7 days. Settings �
 | `irsdk-load-errors` | `irsdk-node` failed to load or start | written |
 | `irsdk-diagnostics` | SDK boot, connect/disconnect, heartbeats, session, worker crashes, poll errors | only the errors |
 | `irsdk-fields` | iRSDK variable names | off |
-| `spotter-events` | changes of connected, on track, left, right, two-car, 3-wide | off |
+| `spotter-events` | distance, fill and striped mode of the bars; changes of connected, on track and `CarLeftRight`; overlay hidden, settings open | off |

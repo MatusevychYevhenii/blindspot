@@ -47,12 +47,13 @@ const MIN_WAIT_MS = 5;
 const SPIN_PAUSE_MS = 4;
 let earlyMisses = 0;
 const HEARTBEAT_MS = 1000;
-const DIAG_HEARTBEAT_MS = 5000;
+const DIAG_HEARTBEAT_MS = 60000;
 const RATE_LOG_MS = 60000;
 const link = makeLink();
 let heartbeatAt = 0;
 let diagHeartbeatAt = 0;
-let rate = { at: 0, frames: 0 };
+let rate = { at: 0, frames: 0, gap: 0 };
+let lastFrameAt = 0; // 0 = попереднього кадру в цьому з'єднанні не було
 
 // Дані з session string читаємо лише коли змінилось з'єднання або SessionNum,
 // а поки довжина траси невідома — раз на SESSION_RETRY_FRAMES кадрів.
@@ -181,6 +182,8 @@ function onMiss(now) {
     post('diag', `[transition] no frames, bars hidden (frame ${framesReceivedCount})`);
     post('telemetry', { ...blankPayload(null), stale: true });
   } else if (event === 'lost') {
+    logRate(now);
+    lastFrameAt = 0;
     post('diag', `[transition] iRacing disconnected (frame ${framesReceivedCount})`);
     // Скидаємо detection-state: history Map та sideEntered/sideAttr.
     core.preserveAcrossDisconnect(state);
@@ -202,18 +205,24 @@ function onMiss(now) {
   }
 }
 
+// Скільки кадрів дійшло і найдовша пауза між двома сусідніми.
+function logRate(now) {
+  if (now > rate.at) post('diag', `[rate] ${(rate.frames / (now - rate.at) * 1000).toFixed(1)} frames/s, longest gap ${Math.round(rate.gap)} ms, frames=${framesReceivedCount}, dataVer=${irsdk.currDataVersion}`);
+  rate = { at: now, frames: 0, gap: 0 };
+}
+
 function onFrame(now) {
   framesReceivedCount++;
   if (link.frame(now) === 'connected') {
     post('diag', `[transition] iRacing connected, sessionStatusOK=${irsdk.sessionStatusOK}`);
     post('telemetry', { connected: true, lr: core.LR.Clear, overlap: 0, hasLeft: false, hasRight: false });
-    rate = { at: now, frames: 0 };
+    rate = { at: now, frames: 0, gap: 0 };
   }
+  const frameGapMs = lastFrameAt ? now - lastFrameAt : 0;
+  lastFrameAt = now;
+  rate.gap = Math.max(rate.gap, frameGapMs);
   rate.frames++;
-  if (now - rate.at >= RATE_LOG_MS) {
-    post('diag', `[rate] ${(rate.frames / (now - rate.at) * 1000).toFixed(1)} frames/s, frames=${framesReceivedCount}, dataVer=${irsdk.currDataVersion}`);
-    rate = { at: now, frames: 0 };
-  }
+  if (now - rate.at >= RATE_LOG_MS) logRate(now);
 
   const { values: v, allFields } = reader.read();
 
@@ -249,8 +258,9 @@ function onFrame(now) {
 
   // null = гравця немає у масивах кадру. Гасимо бари, щоб на екрані не лишився
   // останній стан.
-  post('telemetry', core.process({ values: vWithPace }, sessionShim, state, cfg)
-    || blankPayload(cfg.showDriverCount === false ? null : core.computeDriverCount(vWithPace)));
+  const payload = core.process({ values: vWithPace }, sessionShim, state, cfg)
+    || blankPayload(cfg.showDriverCount === false ? null : core.computeDriverCount(vWithPace));
+  post('telemetry', { ...payload, frameGapMs });
 }
 
 poll();

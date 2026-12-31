@@ -1,7 +1,7 @@
 // Логіка settings-вікна. Зчитує конфіг через bridge, прив'язує input-и,
 // відправляє patch при кожній зміні (live-apply).
 
-/* global hexToRgba */ // lib/color.js, підключений у settings.html
+/* global hexToRgba, isValidAccelerator, acceleratorFromEvent, acceleratorLabel */ // lib/color.js і lib/accelerator.js із settings.html
 const $ = (id) => document.getElementById(id);
 
 // 3-tuple: [key, fmt, hasNumInput?]
@@ -35,6 +35,7 @@ async function init() {
   fillForm(cfg);
   bindEvents();
   await initProblems();
+  initHotkeyPicker();
   await initVersion();
   await initUpdates();
   await initStartup();
@@ -75,6 +76,58 @@ async function initProblems() {
   window.settings.problems.onChange(show);
   $('relaunchBtn').addEventListener('click', () => window.settings.relaunch());
   show(await window.settings.problems.get());
+}
+
+// ----- Вибір клавіші для налаштувань -----
+const KEY_HINTS = {
+  idle:    'Натисни на клавішу, щоб вибрати іншу.',
+  wait:    'Натисни нову комбінацію, наприклад Ctrl+Alt+B. Esc — скасувати. Якщо нічого не міняється, комбінацію перехоплює інша програма.',
+  invalid: 'Потрібні дві з клавіш Ctrl, Alt, Shift разом із літерою чи цифрою, або Ctrl чи Alt разом із F1–F12.',
+  own:     'Ця комбінація вже зайнята в Blindspot. Натисни іншу.',
+  taken:   'Цю комбінацію зайняла інша програма. Натисни іншу.',
+};
+function initHotkeyPicker() {
+  const btn = $('hotkeySettingsKey');
+  const hint = (id) => { $('hotkeySettingsHint').textContent = KEY_HINTS[id]; };
+  let capturing = false;
+  const stop = () => {
+    if (!capturing) return;
+    capturing = false;
+    btn.classList.remove('capturing');
+    btn.textContent = acceleratorLabel(cfg.hotkeySettingsKey);
+    hint('idle');
+    window.settings.hotkey.capture(false);
+  };
+  const start = () => {
+    capturing = true;
+    btn.classList.add('capturing');
+    btn.textContent = 'Натисни клавіші…';
+    window.settings.hotkey.capture(true);
+  };
+  btn.addEventListener('click', () => {
+    if (capturing) return stop();
+    start();
+    hint('wait');
+  });
+  btn.addEventListener('blur', stop);
+  btn.addEventListener('keydown', async (e) => {
+    if (!capturing) return;
+    if (e.code === 'Tab') return; // blur скасує вибір
+    e.preventDefault();
+    if (e.repeat || /^(Control|Alt|Shift|Meta|OS)/.test(e.code)) return; // чекаємо на саму клавішу
+    if (e.code === 'Escape') return stop();
+    const key = acceleratorFromEvent(e);
+    if (!key || !isValidAccelerator(key)) return hint('invalid');
+    const result = await window.settings.hotkey.setSettingsKey(key);
+    if (!capturing) return;
+    if (!result.ok) {
+      start(); // main зняв паузу з наших клавіш, щоб перевірити цю
+      return hint(result.reason);
+    }
+    cfg = { ...cfg, hotkeySettingsKey: key };
+    stop();
+    showStatus('Збережено');
+  });
 }
 
 function initTelemetryDiag() {
@@ -142,6 +195,7 @@ function fillForm(c) {
     if (inp) inp.checked = !!c[k];
   }
 
+  $('hotkeySettingsKey').textContent = acceleratorLabel(c.hotkeySettingsKey);
   applyFeatureUI(c);
 
   // Позиція і колір віджета лічильника водіїв

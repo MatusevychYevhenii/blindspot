@@ -78,6 +78,9 @@ sim.on('exit', async (code) => {
   assert.ok(phaseA.every((x) => x.connected), 'a stall is not a disconnect');
   assert.ok(phaseA.some((x) => x.stale && !x.hasLeft), 'bars hidden while the data is stale');
   assert.equal(diag.filter((d) => d.includes('bars hidden')).length, 1, 'only the long stall hides the bars');
+  const gap = Number(diag.find((d) => d.startsWith('[rate]'))?.match(/longest gap (\d+) ms/)?.[1]);
+  assert.ok(gap >= 650 && gap < 1000, `the log names the 700 ms stall, got ${gap}`);
+  assert.ok(Math.max(...right.map((x) => x.frameGapMs)) < 200, 'the gap between sessions is not a frame gap');
   assert.ok(!diag.some((d) => d.startsWith('[error]')), 'no poll errors');
   assert.equal(exitCode, 0, 'worker stops by itself on shutdown');
   console.log('e2e ok');

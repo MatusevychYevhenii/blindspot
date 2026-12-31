@@ -64,10 +64,11 @@ An 8 s cycle: clear, car left, 3-wide, car right, with different fills per side.
 
 ## Logs
 
-In `app.getPath('logs')` (`%APPDATA%\blindspot\logs`), named `<stem>-YYYY-MM-DD.log` (UTC). Each stem gets a `[boot]` version line on its first write of a run. Files older than 7 days are deleted at start. See the table in `release-flow.md`.
+In `app.getPath('logs')` (`%APPDATA%\blindspot\logs`), named `<stem>-YYYY-MM-DD.log` (UTC). Each stem gets a `[boot]` version line on its first write of a run. `lib/log-store.js` checks the size before every write: 5 MB for all `*.log` files in the folder, including those of older versions; 1 MB per stem, so a noisy log cannot push out errors; 512 KB per file, then `<stem>-YYYY-MM-DD.2.log` and so on. The oldest go first. If a file cannot be deleted, new lines are dropped rather than going over the limit. Files older than 7 days are deleted at start and whenever a new file is opened. See the table in `release-flow.md`.
 
 Reading them:
-- Start with `irsdk-diagnostics`: `[transition]` shows connect and disconnect, `[heartbeat]` shows the SDK state while no data arrives, `[rate]` the frames per second once a minute, `[session]` the track length, `[lr]` every `CarLeftRight` change.
+- Start with `irsdk-diagnostics`: `[transition]` shows connect and disconnect, `[heartbeat]` shows the SDK state while no data arrives, `[rate]` the frames per second and the longest gap between frames once a minute, `[session]` the track length, `[lr]` every `CarLeftRight` change.
+- `spotter-events`: `bars:` lines say what was drawn: fill, distance (+ is ahead), `STRIPED`. One line when the picture changes, then two a second while a car is alongside, then `bars: off after …` with the totals. `[overlay]` and `[settings]` lines show when the overlay was hidden and when the settings window, with its own sample bars, was open.
 - Several `[boot]` lines at the same moment mean the single-instance guard failed.
 
 ## `lib/`
@@ -82,6 +83,9 @@ Reading them:
 | `diag-line.js` | which log lines survive with diagnostic logs off |
 | `link.js` | live, stale or lost |
 | `worker-supervisor.js` | worker restarts and watchdog |
+| `log-store.js` | log files with a size limit |
+| `spotter-log.js` | what the bars showed, as log lines |
+| `accelerator.js` | the settings hotkey: from a key press, validation, label; loaded by settings with `<script>` |
 | `overlay-key.js` | "would the overlay look different" |
 | `color.js` | `hexToRgba`; loaded by the overlay with `<script>` and by tests with `require` |
 

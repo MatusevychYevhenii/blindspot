@@ -166,11 +166,12 @@
         <input type="checkbox" class="switch" id="hotkeyToggle" />
       </label>
       <p class="error hidden" id="hotkeyToggleTaken">Клавішу зайняла інша програма, тут вона не працює.</p>
-      <label class="row">
-        <span>Відкрити налаштування <kbd>Ctrl+Shift+F9</kbd></span>
-        <input type="checkbox" class="switch" id="hotkeySettings" />
-      </label>
-      <p class="error hidden" id="hotkeySettingsTaken">Клавішу зайняла інша програма, тут вона не працює.</p>
+      <div class="row">
+        <span>Відкрити налаштування <button id="hotkeySettingsKey" type="button" class="key" title="Натисни, щоб змінити клавішу">Ctrl+Shift+F9</button></span>
+        <input type="checkbox" class="switch" id="hotkeySettings" aria-label="Клавіша для налаштувань" />
+      </div>
+      <p class="hint" id="hotkeySettingsHint" aria-live="polite">Натисни на клавішу, щоб вибрати іншу.</p>
+      <p class="error hidden" id="hotkeySettingsTaken">Цю клавішу зайняла інша програма. Вибери іншу.</p>
       <label class="row">
         <span>Вийти з Blindspot <kbd>Ctrl+Shift+Q</kbd></span>
         <input type="checkbox" class="switch" id="hotkeyQuit" />
@@ -220,7 +221,7 @@
         <span>Писати діагностичні логи</span>
         <input type="checkbox" class="switch" id="diagnosticLogs" />
       </label>
-      <p class="hint">Зберігаються 7 днів на цьому комп'ютері. Помилки записуються завжди.</p>
+      <p class="hint">Зберігаються до 7 днів на цьому комп'ютері й разом займають не більше 5 МБ. Помилки записуються завжди.</p>
       <div class="actions">
         <button id="openLogsBtn" type="button">Відкрити папку логів</button>
         <button id="resetBtn" type="button">Скинути всі налаштування</button>
@@ -231,6 +232,7 @@
   <div class="status" id="status" role="status"></div>
 
   <script src="../lib/color.js"></script>
+  <script src="../lib/accelerator.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

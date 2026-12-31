@@ -2,22 +2,20 @@
 
 const { app, BrowserWindow, ipcMain, globalShortcut, screen, Tray, Menu, nativeImage, shell } = require('electron');
 const path = require('path');
-const fs = require('fs');
 const config = require('./config');
 const { keepDiagLine } = require('./lib/diag-line');
 const { overlayKey } = require('./lib/overlay-key');
+const { createLogStore } = require('./lib/log-store');
+const { createSpotterLog } = require('./lib/spotter-log');
+const { isValidAccelerator } = require('./lib/accelerator');
 const { createUpdater } = require('./updater');
 const { startTelemetry, stopTelemetry, updateConfig: updateTelemetryConfig } = require('./telemetry');
 
 // .ico має окремі малюнки для 16-24 px, тож у треї іконка чітка на будь-якому масштабі.
 const APP_ICON_PATH = path.join(__dirname, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 
-// Повертає повний шлях до лог-файлу з датою у назві: <stem>-YYYY-MM-DD.log.
-// Дата береться по UTC — ISO-8601, завжди zero-padded.
-function logFilePath(stem) {
-  const date = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
-  return path.join(app.getPath('logs'), `${stem}-${date}.log`);
-}
+// Усі логи йдуть сюди: межа на диску — у lib/log-store.js.
+const logs = createLogStore(app.getPath('logs'));
 
 // Lazy boot-header: на перший запис у кожен stem за поточний run дописуємо
 // boot-лінію (версія + electron/node/chrome/platform), потім сам рядок.
@@ -42,13 +40,11 @@ function bootLine() {
 // версії був перед першою подією.
 function appendLog(stem, line) {
   try {
-    fs.mkdirSync(app.getPath('logs'), { recursive: true });
-    const filePath = logFilePath(stem);
     if (!bootedStems.has(stem)) {
-      fs.appendFileSync(filePath, bootLine());
+      logs.append(stem, bootLine());
       bootedStems.add(stem);
     }
-    fs.appendFileSync(filePath, line);
+    logs.append(stem, line);
   } catch (_) {} // eslint-disable-line no-empty -- best-effort log
 }
 
@@ -93,8 +89,7 @@ let tray = null;
 // Потрібен щоб window-all-closed не скасовував явний вихід.
 let isQuitting = false;
 
-// Попередній стан спотера для логування переходів
-let prevSpotterState = null;
+const spotterLog = createSpotterLog();
 
 // Повертає bounds, скориговані щоб вікно повністю потрапляло у робочу область дисплея.
 // Викликається перед show() settings-вікна, щоб воно не опинилося за межами екрана
@@ -207,7 +202,14 @@ function createSettingsWindow() {
   // Клампимо одразу після створення: нові вікна Electron можуть розміститися
   // на вимкненому монітор або поза workArea якщо є saved position у ОС.
   clampWindowToBounds(settingsWin);
-  settingsWin.on('closed', () => { settingsWin = null; });
+  // У налаштуваннях теж є намальовані бари (приклад).
+  logSpotterEvent('[settings] opened');
+  settingsWin.on('blur', () => globalShortcut.setSuspended(false));
+  settingsWin.on('closed', () => {
+    settingsWin = null;
+    globalShortcut.setSuspended(false);
+    logSpotterEvent('[settings] closed');
+  });
 }
 
 function broadcastConfigChanged() {
@@ -238,6 +240,7 @@ function toggleVisibility() {
   if (!overlayWin) return;
   if (overlayWin.isVisible()) overlayWin.hide();
   else overlayWin.showInactive(); // не забираємо фокус у гри
+  logSpotterEvent(`[overlay] ${overlayWin.isVisible() ? 'shown' : 'hidden'} by the user`);
 }
 
 // Про нову версію повідомляємо лише рядком у меню трею — без спливаючих вікон.
@@ -268,28 +271,48 @@ function setupTray() {
   }
 }
 
-// Гаряча клавіша → ключ вимикача в config і дія. unregisterAll() є у will-quit.
-const HOTKEYS = [
-  ['Control+Shift+H', 'hotkeyToggle', toggleVisibility],
-  // Не F12: Windows тримає його для налагоджувача, і реєстрація не вдається.
-  ['Control+Shift+F9', 'hotkeySettings', createSettingsWindow],
-  ['Control+Shift+Q', 'hotkeyQuit', () => app.quit()],
-];
-const hotkeyState = {}; // що вже застосовано: config міняється на кожен рух слайдера
+// Вимикач у config → клавіша і дія. unregisterAll() є у will-quit.
+const HOTKEYS = {
+  hotkeyToggle: [() => 'Control+Shift+H', toggleVisibility],
+  hotkeySettings: [settingsKey, createSettingsWindow],
+  hotkeyQuit: [() => 'Control+Shift+Q', () => app.quit()],
+};
+const hotkeyState = {}; // field → застосована клавіша або null; config міняється на кожен рух слайдера
+
+// Зіпсоване значення з config.json: register() від нього кидає помилку.
+function settingsKey(cfg) {
+  return isValidAccelerator(cfg.hotkeySettingsKey) ? cfg.hotkeySettingsKey : config.DEFAULTS.hotkeySettingsKey;
+}
 
 function applyHotkeys(cfg) {
-  for (const [key, field, handler] of HOTKEYS) {
-    if (hotkeyState[field] === cfg[field]) continue;
-    hotkeyState[field] = cfg[field];
-    let taken = false;
-    if (!cfg[field]) globalShortcut.unregister(key);
+  globalShortcut.setSuspended(false); // поки призупинено, register() завжди відмовляє
+  for (const [field, [keyOf, handler]] of Object.entries(HOTKEYS)) {
+    const key = cfg[field] ? keyOf(cfg) : null;
+    if (hotkeyState[field] === key) continue;
+    if (hotkeyState[field]) globalShortcut.unregister(hotkeyState[field]);
+    hotkeyState[field] = key;
     // false = клавішу вже зайняла інша програма.
-    else if (!globalShortcut.register(key, handler)) taken = true;
+    const taken = key !== null && !globalShortcut.register(key, handler);
     if (taken && !problems.hotkeys.includes(field)) logRuntimeError('hotkey', `${key} is taken, not registered`);
     problems.hotkeys = problems.hotkeys.filter((f) => f !== field);
     if (taken) problems.hotkeys.push(field);
     publishProblems();
   }
+}
+
+// Нова клавіша для налаштувань. Спершу пробуємо її зайняти: зайняту не зберігаємо.
+function setSettingsKey(key) {
+  globalShortcut.setSuspended(false);
+  const cfg = config.get();
+  if (!isValidAccelerator(key)) return { ok: false, reason: 'invalid' };
+  if (Object.entries(HOTKEYS).some(([f, [keyOf]]) => f !== 'hotkeySettings' && keyOf(cfg) === key)) return { ok: false, reason: 'own' };
+  if (!globalShortcut.isRegistered(key)) {
+    if (!globalShortcut.register(key, createSettingsWindow)) return { ok: false, reason: 'taken' };
+    globalShortcut.unregister(key);
+  }
+  config.set({ hotkeySettingsKey: key });
+  broadcastConfigChanged();
+  return { ok: true };
 }
 
 // Що не працює і про що треба сказати користувачу, а не лише логу: налаштування
@@ -305,7 +328,7 @@ function publishProblems() {
 function applyFeatures(cfg) {
   applyHotkeys(cfg);
   updater.setEnabled(app.isPackaged && cfg.checkUpdates);
-  if (!cfg.diagnosticLogs) prevSpotterState = null; // після ввімкнення лог почнеться заново
+  if (!cfg.diagnosticLogs) spotterLog.reset();
 }
 
 // ------- IPC handlers (реєструються на module scope, до app.whenReady) -------
@@ -325,6 +348,10 @@ ipcMain.handle('config:reset', () => {
 ipcMain.handle('logs:openFolder', () => {
   shell.openPath(app.getPath('logs'));
 });
+
+// Поки користувач натискає нову клавішу, наші власні не спрацьовують (Ctrl+Shift+Q закрив би програму).
+ipcMain.handle('hotkey:capture', (_e, on) => globalShortcut.setSuspended(Boolean(on)));
+ipcMain.handle('hotkey:setSettingsKey', (_e, key) => setSettingsKey(key));
 
 ipcMain.handle('problems:get', () => problems);
 // Worker, що завис у native-коді, інакше не зупинити.
@@ -360,30 +387,10 @@ ipcMain.handle('startup:set', (_e, enable) => {
   return { ok: true };
 });
 
-// Видаляє лог-файли з датованою назвою (<stem>-YYYY-MM-DD.log) старіші за 7 днів.
-// Запускається один раз при старті. Best-effort — не блокуємо запуск при помилках.
-function pruneOldLogs() {
-  const dir = app.getPath('logs');
-  if (!fs.existsSync(dir)) return;
-  const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
-  let files;
-  try { files = fs.readdirSync(dir); } catch { return; }
-  for (const f of files) {
-    if (!/\d{4}-\d{2}-\d{2}\.log$/.test(f)) continue;
-    try {
-      const full = path.join(dir, f);
-      if (fs.statSync(full).mtimeMs < cutoff) fs.unlinkSync(full);
-    } catch { /* окремі помилки не переривають цикл */ }
-  }
-}
-
 // ------- Lifecycle -------
 app.whenReady().then(() => {
-  // Порядок boot: pruneOldLogs → security hooks → config.init →
-  //   createOverlay → setupTray → applyFeatures → startTelemetry
-
-  // Прунінг старих датованих логів — найперше, до будь-якого write через logIrsdk*/logRuntimeError.
-  pruneOldLogs();
+  // Старі й завеликі логи, також від попередніх версій. Помилка тут не блокує старт.
+  try { logs.clean(); } catch (e) { console.warn('[main] логи не прибрано:', e.message); }
 
   // Безпека: блокуємо будь-яку навігацію та open-window — overlay/settings ніколи не
   // відкривають зовнішні URL. Якщо колись з'явиться кнопка "відкрити в браузері",
@@ -423,21 +430,7 @@ app.whenReady().then(() => {
       }
       if (!features.diagnosticLogs) return;
 
-      // Логування переходів стану спотера (тільки при змінах)
-      const SPOTTER_FIELDS = ['connected', 'onTrack', 'hasLeft', 'hasRight', 'twoLeft', 'twoRight', 'threeWide'];
-      if (prevSpotterState === null) {
-        // Перший фрейм — ініціалізуємо без логування окремих полів
-        logSpotterEvent('[startup] spotter-events log started');
-        prevSpotterState = {};
-        for (const f of SPOTTER_FIELDS) prevSpotterState[f] = data[f];
-      } else {
-        for (const f of SPOTTER_FIELDS) {
-          if (data[f] !== prevSpotterState[f]) {
-            logSpotterEvent(`${f}: ${prevSpotterState[f]} → ${data[f]}`);
-            prevSpotterState[f] = data[f];
-          }
-        }
-      }
+      for (const line of spotterLog.update(data, performance.now())) logSpotterEvent(line);
     }, () => config.get(), (errMessage) => {
       // iRSDK не завантажився — фіксуємо у лог-файл, щоб юзер міг його надіслати.
       // Шлях: %APPDATA%\blindspot\logs\irsdk-load-errors.log на Windows.
@@ -487,10 +480,10 @@ function logIrsdkDiag(line) {
   appendLog('irsdk-diagnostics', `[${new Date().toISOString()}] ${line}\n`);
 }
 
-// spotter-events: одна подія переходу спотера за рядок. Тригер — зміна
-// одного з SPOTTER_FIELDS (connected/onTrack/hasLeft/hasRight/twoLeft/
-// twoRight/threeWide), не per-frame.
+// spotter-events: що намальовано на барах (lib/spotter-log.js), і чи видно overlay та
+// налаштування — щоб лог можна було звірити з тим, що бачив користувач.
 function logSpotterEvent(msg) {
+  if (!config.get().diagnosticLogs) return;
   appendLog('spotter-events', `[${new Date().toISOString()}] ${msg}\n`);
 }
 

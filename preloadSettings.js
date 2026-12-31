@@ -22,6 +22,11 @@ contextBridge.exposeInMainWorld('settings', {
     set: (v) => ipcRenderer.invoke('startup:set', v),
   },
 
+  hotkey: {
+    capture:        (on) => ipcRenderer.invoke('hotkey:capture', on),
+    setSettingsKey: (key) => ipcRenderer.invoke('hotkey:setSettingsKey', key),
+  },
+
   problems: {
     get:      () => ipcRenderer.invoke('problems:get'),
     onChange: (cb) => ipcRenderer.on('problems', (_, p) => cb(p)),

@@ -135,6 +135,9 @@ kbd {
   white-space: nowrap;
 }
 
+.key { margin-left: 6px; padding: 1px 8px; font-size: 13px; }
+.key.capturing { border-color: var(--paint); }
+
 fieldset { border: 0; min-width: 0; }
 fieldset:disabled, section > .row:has(> :disabled) { opacity: .5; }
 

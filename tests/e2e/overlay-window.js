@@ -87,6 +87,20 @@ app.whenReady().then(async () => {
   assert.equal((await draw({ connected: false, failed: true })).notice, true);
   assert.equal((await draw(lone)).notice, false);
 
+  // Смуги видно тоді й лише тоді, коли sidesUnknown, у будь-якому порядку кадрів.
+  const wrong = await js(`(() => { const pick = (a) => a[Math.floor(Math.random() * a.length)]; const bad = [];
+    for (let i = 0; i < 5000; i++) {
+      const lr = pick([0, 1, 1, 2, 3, 4, 4, 5, 6]); const hasLeft = [2, 4, 5].includes(lr); const hasRight = [3, 4, 6].includes(lr);
+      const d = pick([true, true, true, false]) ? { connected: true, lr, hasLeft, hasRight, sidesUnknown: lr === 4 && pick([true, false]),
+        twoLeft: lr === 5, twoRight: lr === 6, overlapLeft: 0.1 + Math.random() * 0.9, overlapRight: 0.1 + Math.random() * 0.9, phaseLeft: pick([-1, 1]), phaseRight: pick([-1, 1]) } : { connected: false };
+      update(d);
+      for (const [id, has] of [['leftFill', d.hasLeft], ['rightFill', d.hasRight]]) {
+        const f = document.getElementById(id);
+        if (f.classList.contains('unsure') !== !!(has && d.sidesUnknown) || (f.offsetHeight > 0) !== !!has) bad.push(JSON.stringify(d));
+      }
+    } return bad.slice(0, 3); })()`);
+  assert.deepEqual(wrong, [], 'stripes match the data');
+
   // Вимикачі діють одразу і зберігаються: вимикаємо все через справжнє вікно налаштувань.
   app.emit('second-instance');
   const settings = BrowserWindow.getAllWindows().find((w) => w !== win);
@@ -100,6 +114,30 @@ app.whenReady().then(async () => {
   app.emit('second-instance'); // повторне відкриття пробує ще раз
   await until('hotkey warning gone', async () => !(await shown('hotkeySettingsTaken')));
   assert.equal(globalShortcut.isRegistered(SETTINGS_KEY), true);
+
+  // Вибір клавіші: справжні натискання у вікні, перевірка зайнятих, збереження.
+  const label = () => inSettings(`document.getElementById('hotkeySettingsKey').textContent`);
+  const hint = () => inSettings(`document.getElementById('hotkeySettingsHint').textContent`);
+  const press = (code, ctrlKey, altKey, shiftKey) => inSettings(`document.getElementById('hotkeySettingsKey')
+    .dispatchEvent(new KeyboardEvent('keydown', ${JSON.stringify({ code, ctrlKey, altKey, shiftKey, cancelable: true })}))`);
+  assert.equal(await label(), 'Ctrl+Shift+F9');
+  await inSettings(`document.getElementById('hotkeySettingsKey').click()`);
+  await until('own hotkeys paused', () => globalShortcut.isSuspended());
+  await press('KeyC', true, false, false);
+  await until('plain Ctrl+C refused', async () => (await hint()).startsWith('Потрібні'));
+  await press('KeyQ', true, false, true);
+  await until('own key refused', async () => (await hint()).includes('в Blindspot'));
+  globalShortcut.register = (key, fn) => key !== 'Control+Alt+K' && realRegister.call(globalShortcut, key, fn);
+  await press('KeyK', true, true, false);
+  await until('taken key refused', async () => (await hint()).includes('інша програма. Натисни'));
+  await until('still listening', () => globalShortcut.isSuspended());
+  globalShortcut.register = realRegister;
+  await press('KeyB', true, true, false);
+  await until('new key saved', async () => (await label()) === 'Ctrl+Alt+B');
+  assert.equal(globalShortcut.isRegistered('Control+Alt+B'), true);
+  assert.equal(globalShortcut.isRegistered(SETTINGS_KEY), false, 'the old key is released');
+  await until('own hotkeys back', () => !globalShortcut.isSuspended());
+  assert.equal(JSON.parse(fs.readFileSync(path.join(userData, 'config.json'), 'utf8')).hotkeySettingsKey, 'Control+Alt+B');
 
   // Приклад у налаштуваннях: суперник на чверть машини попереду → 75% від верху.
   const demo = await inSettings(`(() => { const s = document.getElementById('scrub'); s.value = 0.25;
@@ -127,12 +165,20 @@ app.whenReady().then(async () => {
   await clickAll(switches);
   await until('hotkey back on', () => globalShortcut.isRegistered(combo));
   await until('live data again', async () => (await ticks()) > before);
+  assert.equal(globalShortcut.isRegistered('Control+Alt+B'), true, 'the chosen key survives the switch');
   settings.close();
 
   // Renderer впав → overlay повертається сам і знову малює бари.
   win.webContents.forcefullyCrashRenderer();
   await sleep(500);
   await until('bars after a renderer crash', () => bar('leftBar'));
+
+  const logDir = path.join(userData, 'logs');
+  const spotter = fs.readdirSync(logDir).filter((f) => f.startsWith('spotter-events')).map((f) => fs.readFileSync(path.join(logDir, f), 'utf8')).join('');
+  assert.match(spotter, /bars: left \d+% from (top|bottom), [+-]?\d+\.\d\d m/);
+  assert.match(spotter, /bars: off after .* longest frame gap/);
+  assert.match(spotter, /\[settings\] opened[^]*\[settings\] closed/);
+  console.log(spotter.split('\n').slice(0, 25).join('\n'));
 
   console.log('overlay window ok, electron', process.versions.electron);
   app.exit(0);

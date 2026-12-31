@@ -67,11 +67,17 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           node scripts/check-package.js dist/win-unpacked/resources/app.asar
           if ($LASTEXITCODE) { exit 1 }
+          # Логи старої версії понад межу: програма має прибрати їх при старті.
+          $logs = "$env:APPDATA/blindspot/logs"
+          New-Item -ItemType Directory -Force $logs | Out-Null
+          1..4 | ForEach-Object { [IO.File]::WriteAllBytes("$logs/race-state-2026-12-0$_.log", [byte[]]::new(3MB)) }
           $app = Start-Process dist/win-unpacked/Blindspot.exe -PassThru
           Start-Sleep 8
           if ($app.HasExited) { Write-Error "exited with code $($app.ExitCode)"; exit 1 }
           Stop-Process -Name Blindspot -Force
-          $logs = "$env:APPDATA/blindspot/logs"
+          $size = (Get-ChildItem "$logs/*.log" | Measure-Object Length -Sum).Sum
+          "logs: $size bytes"
+          if ($size -gt 5MB) { Write-Error 'logs are over the limit'; exit 1 }
           Get-Content "$logs/*.log"
           if (Test-Path "$logs/runtime-errors-*.log") { Write-Error 'runtime errors on start'; exit 1 }
           if (-not (Select-String -Path "$logs/irsdk-diagnostics-*.log" -Pattern 'irsdk-node loaded successfully' -Quiet)) { Write-Error 'telemetry worker did not start'; exit 1 }

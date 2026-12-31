@@ -1,6 +1,6 @@
 # Manual tests
 
-`npm test` covers the detection maths, side attribution, config, frame reading, overlay key, connection state, worker restarts and updater states. `tests/e2e` (Windows CI) covers the real worker against a fake iRacing with coarse Windows timers, the start of the packaged app, the overlay window in mock mode with its switches and crash recovery, and an update download from a local server. The cases below need Windows, iRacing or eyes.
+`npm test` covers the detection maths, side attribution, config, frame reading, overlay key, connection state, log size limit, hotkey rules, worker restarts and updater states. `tests/e2e` (Windows CI) covers the real worker against a fake iRacing with coarse Windows timers, the start of the packaged app, the overlay window in mock mode with its switches and crash recovery, and an update download from a local server. The cases below need Windows, iRacing or eyes.
 
 ## Install
 
@@ -40,9 +40,10 @@
 - [ ] `hideWhenClear` off: empty outlines stay.
 - [ ] `twoCarPulse` off: two cars on one side give a steady bar.
 - [ ] `showDriverCount` off: widget gone.
-- [ ] Ctrl+Shift+F9 opens settings while iRacing has focus. If another program holds it, settings say so.
+- [ ] Choose a new settings key: it opens settings while iRacing has focus, also after a restart. A key held by another program is refused.
 - [ ] Each hotkey switch off: that key does nothing and other programs can use it.
 - [ ] `telemetryDiag` off: live data block hidden.
+- [ ] After a race: `spotter-events` has distance and fill for each car alongside; the logs folder is under 5 MB.
 - [ ] `diagnosticLogs` off: diagnostic log files stop growing.
 - [ ] `checkUpdates` off: button inactive, status "вимкнено".
 

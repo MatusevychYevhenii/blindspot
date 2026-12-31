@@ -45,9 +45,13 @@ Car icon and the number of cars in the world, including yours and cars in the pi
 
 Limits: the "right", "bottom" and "centre" buttons use the size of the screen the settings window is on; "centre" puts the widget's top edge at mid-height. The mock shows `—`.
 
-## Hotkeys: `hotkeyToggle`, `hotkeySettings`, `hotkeyQuit` (all `true`)
+## Hotkeys: `hotkeyToggle`, `hotkeySettings`, `hotkeyQuit` (all `true`), `hotkeySettingsKey` (`Control+Shift+F9`)
 
-`Ctrl+Shift+H` shows or hides the overlay, `Ctrl+Shift+F9` opens settings (it does not close them), `Ctrl+Shift+Q` quits. Off releases the key. If another program holds a key, settings say so next to its switch, the tray tooltip and menu mention it, and `runtime-errors` gets a line. Opening settings tries again. The tray menu always works.
+`Ctrl+Shift+H` shows or hides the overlay, `Ctrl+Shift+F9` or the key you choose opens settings (it does not close them), `Ctrl+Shift+Q` quits. Off releases the key. If another program holds a key, settings say so next to its switch, the tray tooltip and menu mention it, and `runtime-errors` gets a line. Opening settings tries again.
+
+The settings key is chosen by clicking it in settings and pressing a new one. It is tried at once; a taken one is refused and the old one stays. Accepted: two of Ctrl, Alt, Shift with a letter, digit, arrow or navigation key; Ctrl or Alt with F1–F12 (not Alt+F4); F13–F24 alone. "Reset to defaults" brings back the original key.
+
+The tray menu always works.
 
 ## Live telemetry in settings: `telemetryDiag` (`true`)
 
@@ -59,7 +63,7 @@ Settings → Оновлення. Installed app only. Checks 15 s after start and
 
 ## Diagnostic logs: `diagnosticLogs` (`true`)
 
-Writes SDK, field and spotter logs, kept 7 days on this PC only. When off, errors are still written.
+Writes SDK, field and spotter logs on this PC only: up to 7 days, at most 5 MB for the whole folder. When off, errors are still written.
 
 ## Launch at startup (not a config key)
 
