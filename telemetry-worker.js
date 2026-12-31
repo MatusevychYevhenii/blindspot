@@ -215,7 +215,7 @@ function onMiss(now) {
     logRate(now);
     lastFrameAt = 0;
     post('diag', `[transition] iRacing disconnected (frame ${framesReceivedCount})`);
-    // Скидаємо detection-state: history Map та sideEntered/sideAttr.
+    // Скидаємо прив'язку машин до сторін (sideAttr).
     core.preserveAcrossDisconnect(state);
     // Після reconnect це може бути інша траса — перечитуємо session string.
     lastSessionNum = null;

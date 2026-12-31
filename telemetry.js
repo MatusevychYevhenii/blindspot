@@ -23,9 +23,6 @@ let appVersion = null;  // отримуємо з main через opts; проб�
 let getConfig = () => ({ carLength: core.FALLBACK_CAR_LENGTH, searchRangeFactor: core.FALLBACK_SEARCH_FACTOR });
 let irsdkLoadError = null;
 
-// Mock-локальний state — окремо від worker-state, бо mock крутиться у main.
-let mockSideEntered = { left: null, right: null };
-
 function getIrsdkLoadError() {
   return irsdkLoadError;
 }
@@ -137,7 +134,6 @@ function startMockLoop() {
     const overlapRight = (Math.sin(t * 1.7 + 1.0) + 1) / 2;
     const phaseLeft  = Math.sin(t * 0.4) > 0 ? 1 : -1;
     const phaseRight = Math.cos(t * 0.4) > 0 ? 1 : -1;
-    const closingRate = Math.sin(t * 0.8) * 2.5;
     const carLen = (getConfig().carLength) || core.FALLBACK_CAR_LENGTH;
     const deltaLeftMeters  = (1 - overlapLeft)  * carLen * phaseLeft;
     const deltaRightMeters = (1 - overlapRight) * carLen * phaseRight;
@@ -150,17 +146,12 @@ function startMockLoop() {
     const hasLeft  = lr === core.LR.CarLeft  || lr === core.LR.CarLeftRight;
     const hasRight = lr === core.LR.CarRight || lr === core.LR.CarLeftRight;
 
-    const now = Date.now();
-    const sideTimeLeft  = core.trackSideEntered(mockSideEntered, 'left',  hasLeft,  now);
-    const sideTimeRight = core.trackSideEntered(mockSideEntered, 'right', hasRight, now);
-
     onUpdate && onUpdate({
       connected: true,
       mock: true,
       onTrack: true,
       lr,
       overlap,
-      closingRate,
       phase: phaseSign,
       deltaMeters,
       overlapLeft,
@@ -169,15 +160,10 @@ function startMockLoop() {
       phaseRight,
       deltaLeftMeters,
       deltaRightMeters,
-      sideTime: {
-        left:  sideTimeLeft  / 1000,
-        right: sideTimeRight / 1000,
-      },
       hasLeft,
       hasRight,
       twoLeft: lr === core.LR.CarLeftRight,
       twoRight: false,
-      threeWide: lr === core.LR.CarLeftRight,
       driverCount: null,    // mock — немає CarIdxTrackSurface
     });
   }, 50);
@@ -198,9 +184,5 @@ module.exports = {
   findNearestCars: core.findNearestCars,
   clamp01: core.clamp01,
   parseTrackLength: core.parseTrackLength,
-  pushHistory: core.pushHistory,
-  computeClosingRate: core.computeClosingRate,
-  pruneStaleHistory: core.pruneStaleHistory,
-  trackSideEntered: core.trackSideEntered,
   computeDriverCount: core.computeDriverCount,
 };

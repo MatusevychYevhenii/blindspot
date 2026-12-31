@@ -46,7 +46,6 @@ On quit, `will-quit` is held until the worker exits, 1 s at most.
 - With no frames, a heartbeat goes out once a second.
 - Session string (`TrackLength`, pace car indices, `CarPath` of each driver) is read when `SessionNum` changes, after a reconnect, and every 60 frames while the track length is still unknown. When iRacing updates it, it is read again at most every 10 s, or every 1 s while the nearest car has no model.
 - `frame-reader.js` does a full read on the first frame, on a new connection or when the variable layout changes (another car). It only asks for variables that exist: a missing one crashes the native module.
-- `closingRate`, `sideTime`, `threeWide` and `resetForNewCar()` are computed or exported but nothing draws or calls them in the app (some go to logs or tests only).
 
 The settings window gets every frame (when `telemetryDiag` is on); the overlay only changed ones. The top-level `overlap` and `deltaMeters` describe the nearest car and feed the settings panel; the bars use `overlapLeft/Right` and `phaseLeft/Right`.
 
@@ -75,7 +74,7 @@ Reading them:
 
 | File | Content |
 |---|---|
-| `detection.js` | nearest cars, closing rate, track length, driver count |
+| `detection.js` | nearest cars, track length, driver count |
 | `state.js` | state factory and resets |
 | `process.js` | one frame in, payload out; side attribution |
 | `session.js` | fields from the raw session string |
