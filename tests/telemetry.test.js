@@ -552,8 +552,7 @@ test('findNearestCar: тонкий wrapper навколо findNearestCars(...)[0
 // iRSDK не дає бічної координати — тільки global CarLeftRight flag.
 // process() підтримує state.sideAttr.{leftIdx,rightIdx} і призначає машини
 // до сторін через state-машину (CarLeft → запам'ятати idx як left,
-// CarRight → як right, у CarLeftRight reconcile зі state, інакше fallback
-// ahead=Right, behind=Left). overlapLeft/overlapRight тоді обчислюються
+// CarRight → як right, у CarLeftRight reconcile зі state, інакше sidesUnknown). overlapLeft/overlapRight тоді обчислюються
 // окремо з positions[leftIdx] та positions[rightIdx].
 
 const core = require('../lib/telemetry-core');
@@ -641,37 +640,38 @@ test('side-attr: CarRight → CarLeftRight reconcile: rightIdx preserved, інш
   assert.notEqual(r.overlapLeft, r.overlapRight);
 });
 
-test('side-attr: стрибок Clear → CarLeftRight, fallback ahead=Right behind=Left', () => {
+test('side-attr: одразу 3-wide → сторони невідомі, поки одна з машин не лишиться сама', () => {
   const state = core.makeState();
-  // Frame 1: Clear, нічого не запам'ятано.
-  core.process(makeFrameLR({ positions: [0.5, 0.5 + 2/5000, 0.5 - 3/5000], lr: LR.Clear }), SA_SESSION, state, SA_CFG);
-  assert.equal(state.sideAttr.leftIdx, null);
-  assert.equal(state.sideAttr.rightIdx, null);
+  const positions = [0.5, 0.5 + 2/5000, 0.5 - 3/5000];
+  const wide = makeFrameLR({ positions, lr: LR.CarLeftRight });
+  core.process(makeFrameLR({ positions, lr: LR.Clear }), SA_SESSION, state, SA_CFG);
 
-  // Frame 2: CarLeftRight без попередньої CarLeft / CarRight.
-  // idx1 на +2м (попереду), idx2 на -3м (позаду). Ближчий cars[0]=idx1.
-  // cars[0] ahead=true → rightIdx=1, lIdx=2.
-  core.process(makeFrameLR({
-    positions: [0.5, 0.5 + 2/5000, 0.5 - 3/5000],
-    lr: LR.CarLeftRight,
-  }), SA_SESSION, state, SA_CFG);
-  assert.equal(state.sideAttr.rightIdx, 1, 'попереду → правий (fallback)');
-  assert.equal(state.sideAttr.leftIdx, 2, 'позаду → лівий (fallback)');
+  for (let i = 0; i < 3; i++) {
+    const r = core.process(wide, SA_SESSION, state, SA_CFG);
+    assert.equal(r.sidesUnknown, true);
+    assert.ok(r.hasLeft && r.hasRight, 'що машини є з обох боків — відомо точно');
+    assert.deepEqual(state.sideAttr, { leftIdx: null, rightIdx: null }, 'здогад не запам\'ятовується');
+  }
+  // Права поїхала: ліва — це idx1. Далі 3-wide вже з відомими сторонами.
+  core.process(makeFrameLR({ positions, lr: LR.CarLeft }), SA_SESSION, state, SA_CFG);
+  const r = core.process(wide, SA_SESSION, state, SA_CFG);
+  assert.equal(r.sidesUnknown, false);
+  assert.deepEqual(state.sideAttr, { leftIdx: 1, rightIdx: 2 });
+});
+
+test('side-attr: одразу 3-wide, а в радіусі одна машина → сторона теж невідома', () => {
+  const r = core.process(makeFrameLR({ positions: [0.5, 0.5 + 2/5000], lr: LR.CarLeftRight }), SA_SESSION, core.makeState(), SA_CFG);
+  assert.equal(r.sidesUnknown, true);
 });
 
 test('side-attr: 3-wide → Clear → leftIdx/rightIdx обнулені', () => {
   const state = core.makeState();
-  // Frame 1: CarLeftRight (через fallback).
-  core.process(makeFrameLR({
-    positions: [0.5, 0.5 + 2/5000, 0.5 - 3/5000],
-    lr: LR.CarLeftRight,
-  }), SA_SESSION, state, SA_CFG);
-  assert.notEqual(state.sideAttr.leftIdx, null);
-
-  // Frame 2: Clear → cleanup.
-  core.process(makeFrameLR({ positions: [0.5, 0.5 + 2/5000], lr: LR.Clear }), SA_SESSION, state, SA_CFG);
-  assert.equal(state.sideAttr.leftIdx, null);
-  assert.equal(state.sideAttr.rightIdx, null);
+  const positions = [0.5, 0.5 + 2/5000, 0.5 - 3/5000];
+  core.process(makeFrameLR({ positions, lr: LR.CarLeft }), SA_SESSION, state, SA_CFG);
+  core.process(makeFrameLR({ positions, lr: LR.CarLeftRight }), SA_SESSION, state, SA_CFG);
+  assert.notEqual(state.sideAttr.rightIdx, null);
+  core.process(makeFrameLR({ positions, lr: LR.Clear }), SA_SESSION, state, SA_CFG);
+  assert.deepEqual(state.sideAttr, { leftIdx: null, rightIdx: null });
 });
 
 test('side-attr: TwoCarsLeft → leftIdx = nearest, rightIdx = null', () => {

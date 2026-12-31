@@ -2,10 +2,10 @@
 
 Releases are GitHub releases of this repo.
 
-1. Pull requests run `ci` on `windows-2022`: lint, unit tests, end-to-end telemetry, overlay window and updater tests, syntax check.
+1. Pull requests run `ci` on `windows-2022`: lint, unit tests, end-to-end telemetry, overlay window and updater tests, a start of the packaged app, syntax check.
 2. Bump `version` in `package.json` and `package-lock.json`, add a `CHANGELOG.md` entry and `docs/releases/vX.Y.Z.md`; merge.
 3. Run the `release` workflow by hand on `main` (`gh workflow run release.yml`; the workflow itself does not check the branch). It fails if the notes file is missing or a release or draft for that version exists.
-4. It runs unit tests, builds, checks the unpacked native binary and `app-update.yml`, and creates a **draft** release with `Blindspot-Setup-X.Y.Z.exe`, `.exe.blockmap`, `latest.yml`, the notes and the installer's SHA-256.
+4. It runs unit tests, builds, checks that the package holds only the app's own files (`scripts/check-package.js`), the unpacked native binary and `app-update.yml`, and creates a **draft** release with `Blindspot-Setup-X.Y.Z.exe`, `.exe.blockmap`, `latest.yml`, the notes and the installer's SHA-256.
 5. Check the draft's target commit, install it on a Windows PC with iRacing (`manual-tests.md`), then publish it by hand as a normal (latest) release. GitHub creates the tag then.
 
 A draft built before later merges does not include them. Delete it and run the workflow again.

@@ -63,6 +63,7 @@ jobs:
           # Без app-update.yml встановлена програма не знає, звідки брати оновлення.
           grep -q 'provider: github' dist/win-unpacked/resources/app-update.yml
           # Ліцензії (зокрема BSD від iRacing SDK) мають їхати разом із програмою.
+          node scripts/check-package.js dist/win-unpacked/resources/app.asar
           test -f dist/win-unpacked/LICENSE && test -f dist/win-unpacked/THIRD-PARTY-NOTICES.md
 
       - name: Collect release files

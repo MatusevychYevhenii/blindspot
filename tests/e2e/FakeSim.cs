@@ -1,5 +1,5 @@
 // Імітує iRacing: shared memory + event з тією ж розкладкою, що irsdk_defines.h.
-// Фаза A: 60 машин, траса 6.93 км, суперник ліворуч на +1.411 м (overlap 70%),
+// Фаза A: два затики потоку, 120 мс на початку і 700 мс у кінці (iRacing живий). 60 машин, траса 6.93 км, суперник ліворуч на +1.411 м (overlap 70%),
 //         гравець перетинає старт/фініш. Session string оновлюється щосекунди.
 // Пауза:  iRacing «закрито».
 // Фаза B: інша машина (інші індекси й розмір буфера), 3.20 км, суперник праворуч
@@ -98,6 +98,8 @@ public class FakeSim
         for (int tick = 1; sw.Elapsed.TotalSeconds < seconds; tick++)
         {
             while (sw.Elapsed.TotalMilliseconds < tick * 1000.0 / 60) Thread.Sleep(1);
+            if (!second && tick == 60) Thread.Sleep(120);
+            if (!second && tick == 460) Thread.Sleep(700);
             if (tick % 60 == 0) Session(km, badName);
             int buf = tick % 3;
             long at = BufOffset + buf * BufStride;
@@ -131,7 +133,7 @@ public class FakeSim
         using (sim.ev = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\IRSDKDataValidEvent"))
         {
             Console.WriteLine("ready");
-            sim.Phase(false, 8, 6930, 1.411, 2, "Driver 7");
+            sim.Phase(false, 9, 6930, 1.411, 2, "Driver 7");
             Thread.Sleep(1000);
             sim.Phase(true, 3, 3200, -2.35, 3, "\"Bad\" name: @x {");
             Thread.Sleep(500);

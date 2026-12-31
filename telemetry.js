@@ -1,8 +1,8 @@
 // Тонкий wrapper над telemetry-worker.js (Windows + real iRSDK) і mock-петлею
 // (Mac/Linux або IRACING_MOCK=1). Уся важка логіка (детекція, smoothing) —
 // у lib/telemetry-core.js. SDK-init + polling — у telemetry-worker.js,
-// бо waitForData(16) — блокуючий native call, і тримати його у main thread
-// Electron'а starve'ить cursor-forwarding overlay'я (P0: 144Hz → ~30Hz).
+// бо waitForData() — блокуючий native call. Перезапуск worker'а і нагляд за
+// ним — у lib/worker-supervisor.js.
 //
 // Контракт експорту: re-export усіх pure-helpers з lib/telemetry-core.js,
 // щоб старі importи (`require('./telemetry')` у tests/, в main.js) не зламались.
@@ -10,8 +10,9 @@
 const { Worker } = require('node:worker_threads');
 const path = require('node:path');
 const core = require('./lib/telemetry-core');
+const { createSupervisor } = require('./lib/worker-supervisor');
 
-let worker = null;
+let supervisor = null;
 let mockTimer = null;
 let onUpdate = null;
 let onIrsdkError = null;
@@ -57,65 +58,31 @@ function startTelemetry(cb, cfgProvider, errorCb, opts) {
     return;
   }
 
-  // Windows + real iRSDK → spawn worker. Уся blocking-робота — там.
-  // workerData передає appVersion, щоб worker'ський [boot]-діаг включав версію.
-  try {
-    worker = new Worker(path.join(__dirname, 'telemetry-worker.js'), {
-      workerData: { appVersion },
-    });
-  } catch (e) {
-    const msg = e && e.message ? e.message : String(e);
-    irsdkLoadError = msg;
-    onIrsdkError?.(msg);
-    onDiag?.(`[worker-spawn-error] ${msg}`);
-    onUpdate?.({ connected: false, irsdkError: msg });
-    return;
-  }
-
-  worker.on('message', (msg) => {
-    if (!msg || typeof msg !== 'object') return;
-    switch (msg.type) {
-      case 'telemetry':
-        onUpdate?.(msg.payload);
-        break;
-      case 'diag':
-        onDiag?.(msg.payload);
-        break;
-      case 'fields':
-        onFieldsFirstSeen?.(msg.payload);
-        break;
-      case 'irsdkError': {
+  // Windows + real iRSDK → worker. Уся blocking-робота — там.
+  supervisor = createSupervisor({
+    spawn() {
+      const w = new Worker(path.join(__dirname, 'telemetry-worker.js'), { workerData: { appVersion } });
+      // Початковий config — щоб worker мав carLength/searchRangeFactor одразу.
+      w.postMessage({ type: 'config', payload: workerConfig(getConfig()) });
+      return w;
+    },
+    onMessage(msg) {
+      if (msg.type === 'telemetry') onUpdate?.(msg.payload);
+      else if (msg.type === 'diag') onDiag?.(msg.payload);
+      else if (msg.type === 'fields') onFieldsFirstSeen?.(msg.payload);
+      else if (msg.type === 'irsdkError') {
         irsdkLoadError = msg.payload;
         onIrsdkError?.(msg.payload);
-        // Windows non-mock guard: якщо iRSDK не завантажився — емітимо
-        // одиничний disconnect з причиною, mock НЕ запускаємо. Юзер встановив
-        // на Windows і очікує реальної телеметрії, не тихого mock-фолбеку.
-        onUpdate?.({ connected: false, irsdkError: msg.payload });
-        break;
       }
-      default:
-        break;
-    }
+    },
+    // Mock тут НЕ запускаємо: на Windows користувач чекає на справжні дані.
+    // Будь-який статус гасить бари; failed ще й показує повідомлення.
+    onStatus(status, error) {
+      if (status !== 'running') onDiag?.(`[worker-error] ${status}${error ? ': ' + error : ''}`);
+      onUpdate?.({ connected: false, failed: status === 'failed', irsdkError: error });
+    },
   });
-
-  worker.on('error', (err) => {
-    const msg = err && err.message ? err.message : String(err);
-    onDiag?.(`[worker-error] ${msg}`);
-    onUpdate?.({ connected: false, irsdkError: 'Worker crashed: ' + msg });
-  });
-
-  worker.on('exit', (code) => {
-    if (code !== 0) {
-      onDiag?.(`[worker-exit] code=${code}`);
-      onUpdate?.({ connected: false, irsdkError: `Worker exited with code ${code}` });
-    }
-    worker = null;
-  });
-
-  // Початковий config — щоб worker мав carLength/searchRangeFactor одразу.
-  try {
-    worker.postMessage({ type: 'config', payload: workerConfig(getConfig()) });
-  } catch (err) { onWorkerSendError?.('telemetry: initial config postMessage', err); }
+  supervisor.start();
 }
 
 // Лише те, що потрібно worker'у.
@@ -128,9 +95,9 @@ function workerConfig(cfg) {
 // (broadcastConfigChanged). Pushes carLength/searchRangeFactor у worker, щоб
 // детекція реагувала на зміну Детекція-секції без рестарту телеметрії.
 function updateConfig(cfg) {
-  if (!worker || !cfg) return;
+  if (!supervisor || !cfg) return;
   try {
-    worker.postMessage({ type: 'config', payload: workerConfig(cfg) });
+    supervisor.post({ type: 'config', payload: workerConfig(cfg) });
   } catch (err) { onWorkerSendError?.('telemetry: updateConfig postMessage', err); }
 }
 
@@ -143,14 +110,7 @@ function stopTelemetry() {
     clearInterval(mockTimer);
     mockTimer = null;
   }
-  if (!worker) return Promise.resolve();
-  const w = worker;
-  worker = null;
-  return new Promise((resolve) => {
-    w.once('exit', () => resolve());
-    setTimeout(resolve, STOP_TIMEOUT_MS);
-    w.postMessage({ type: 'shutdown' });
-  });
+  return supervisor ? supervisor.stop(STOP_TIMEOUT_MS) : Promise.resolve();
 }
 
 // ----- Mock-петля для розробки на Mac/Linux або без iRacing -----

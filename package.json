@@ -1,6 +1,6 @@
 {
   "name": "blindspot",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Blindspot — iRacing spotter overlay showing left/right car overlap",
   "license": "MIT",
   "repository": {
@@ -44,6 +44,15 @@
       "owner": "MatusevychYevhenii",
       "repo": "blindspot"
     },
+    "files": [
+      "*.js",
+      "package.json",
+      "lib/**",
+      "renderer/**",
+      "settings/**",
+      "assets/icon.ico",
+      "assets/icon.png"
+    ],
     "extraFiles": [
       "LICENSE",
       "THIRD-PARTY-NOTICES.md"

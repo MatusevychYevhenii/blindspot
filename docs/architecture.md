@@ -8,16 +8,33 @@ What a maintainer needs beyond `CLAUDE.md`.
 |---|---|---|
 | main → worker | `config` | `carLength`, `searchRangeFactor`, `showDriverCount`, `diagnosticLogs` |
 | main → worker | `shutdown` | none |
-| worker → main | `telemetry` | frame, or `{ connected: false }` |
+| worker → main | `telemetry` | frame, blank frame with `stale: true`, or `{ connected: false }` |
 | worker → main | `diag` | log line |
 | worker → main | `fields` | sorted iRSDK variable names, once per run |
 | worker → main | `irsdkError` | load or `startSDK()` error |
 
 The worker writes no files; main owns all disk I/O. With `diagnosticLogs` off it posts only error lines (`lib/diag-line.js`).
 
-On Windows there is no mock fallback. If `irsdk-node` fails to load or the worker dies, main emits `{ connected: false, irsdkError }` and nothing restarts the worker until the app restarts.
+On Windows there is no mock fallback.
 
 On quit, `will-quit` is held until the worker exits, 1 s at most.
+
+## Worker failures
+
+`lib/worker-supervisor.js` decides, `telemetry.js` turns every status except a normal frame into `{ connected: false }`, so the bars go dark.
+
+| What happened | Reaction |
+|---|---|
+| Worker crashed | restart after 0.5, 2, 5, 10, 30 s; the sixth crash in a row is final; 60 s of stable work resets the count |
+| `irsdk-node` failed to load | final at once: a restart would fail the same way |
+| Silent for 0.5 s with a bar on screen | bars hidden |
+| Silent for 10 s | reported as failed; recovers by itself if the worker speaks again. No second worker is started: the stuck one cannot be stopped (`terminate()` aborts the process) |
+
+"Failed" is shown on the overlay, in the tray and in settings; settings have a restart button.
+
+## Connection state
+
+`lib/link.js`, by the time since the last frame: under 250 ms nothing changes; from 250 ms the bars are hidden (`stale`); it is a disconnect when iRacing also says it is not running, or after 2 s.
 
 ## Per-frame processing
 
@@ -25,7 +42,8 @@ On quit, `will-quit` is held until the worker exits, 1 s at most.
 - The player is `PlayerCarIdx`, with `CamCarIdx` only as a fallback when it is missing.
 - If the player is not in the frame arrays, the worker sends a blank frame so no old bar stays on screen.
 - The same poll error is logged once, and the bars are blanked.
-- While disconnected, a `{ connected: false, sdkLoaded: true }` heartbeat goes out about once a second.
+- The loop has no timer: `waitForData(16)` returns when iRacing signals a frame, then `setImmediate` lets config and shutdown messages in. While disconnected it waits 100 ms at a time. If the native call returns early with no frame, the loop sleeps 16 ms instead of spinning.
+- With no frames, a heartbeat goes out once a second.
 - Session string (`TrackLength`, pace car indices) is read when `SessionNum` changes, after a reconnect, and every 60 frames while the track length is still unknown.
 - `frame-reader.js` does a full read on the first frame, on a new connection or when the variable layout changes (another car). It only asks for variables that exist: a missing one crashes the native module.
 - `closingRate`, `sideTime`, `threeWide` and `resetForNewCar()` are computed or exported but nothing draws or calls them in the app (some go to logs or tests only).
@@ -49,7 +67,7 @@ An 8 s cycle: clear, car left, 3-wide, car right, with different fills per side.
 In `app.getPath('logs')` (`%APPDATA%\blindspot\logs`), named `<stem>-YYYY-MM-DD.log` (UTC). Each stem gets a `[boot]` version line on its first write of a run. Files older than 7 days are deleted at start. See the table in `release-flow.md`.
 
 Reading them:
-- Start with `irsdk-diagnostics`: `[transition]` shows connect and disconnect, `[heartbeat]` shows the SDK state while no data arrives, `[session]` the track length, `[lr]` every `CarLeftRight` change.
+- Start with `irsdk-diagnostics`: `[transition]` shows connect and disconnect, `[heartbeat]` shows the SDK state while no data arrives, `[rate]` the frames per second once a minute, `[session]` the track length, `[lr]` every `CarLeftRight` change.
 - Several `[boot]` lines at the same moment mean the single-instance guard failed.
 
 ## `lib/`
@@ -62,6 +80,8 @@ Reading them:
 | `session.js` | fields from the raw session string |
 | `frame-reader.js` | reads selected iRSDK variables |
 | `diag-line.js` | which log lines survive with diagnostic logs off |
+| `link.js` | live, stale or lost |
+| `worker-supervisor.js` | worker restarts and watchdog |
 | `overlay-key.js` | "would the overlay look different" |
 | `color.js` | `hexToRgba`; loaded by the overlay with `<script>` and by tests with `require` |
 

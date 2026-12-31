@@ -151,6 +151,8 @@ function createOverlay() {
   overlayWin.webContents.on('did-finish-load', () => {
     overlayWin.webContents.send('config', config.get());
     lastOverlayKey = null;
+    // Відмова могла статись раніше, ніж завантажилась сторінка, і більше не повториться.
+    if (problems.telemetry) overlayWin.webContents.send('telemetry', { connected: false, failed: true });
   });
 
   // Renderer може впасти разом з GPU-процесом (оновлення/збій драйвера). Без
@@ -174,6 +176,10 @@ function fitOverlayToPrimaryDisplay() {
 }
 
 function createSettingsWindow() {
+  // Зайняту клавішу могли вже звільнити — пробуємо ще раз.
+  for (const field of problems.hotkeys) delete hotkeyState[field];
+  applyHotkeys(config.get());
+
   if (settingsWin && !settingsWin.isDestroyed()) {
     // Клампимо перед показом — вікно могло опинитися за межами після зміни монітора.
     clampWindowToBounds(settingsWin);
@@ -239,7 +245,10 @@ function refreshTrayMenu() {
   if (!tray) return;
   const { status, version } = updater.getStatus();
   const ready = status === 'available' || status === 'downloaded';
+  const problem = problems.telemetry ? 'Bars are not working' : problems.hotkeys.length ? 'A hotkey is taken' : null;
+  tray.setToolTip(problem ? `Blindspot: ${problem}` : 'Blindspot');
   tray.setContextMenu(Menu.buildFromTemplate([
+    ...(problem ? [{ label: `${problem}…`, click: createSettingsWindow }] : []),
     ...(ready ? [{ label: `Update to v${version}…`, click: createSettingsWindow }] : []),
     { label: 'Settings', click: createSettingsWindow },
     { label: 'Show / Hide', click: toggleVisibility },
@@ -252,7 +261,6 @@ function setupTray() {
   const icon = nativeImage.createFromPath(APP_ICON_PATH);
   try {
     tray = new Tray(icon);
-    tray.setToolTip('Blindspot');
     refreshTrayMenu();
     tray.on('click', createSettingsWindow);
   } catch (e) {
@@ -263,7 +271,8 @@ function setupTray() {
 // Гаряча клавіша → ключ вимикача в config і дія. unregisterAll() є у will-quit.
 const HOTKEYS = [
   ['Control+Shift+H', 'hotkeyToggle', toggleVisibility],
-  ['F12', 'hotkeySettings', createSettingsWindow],
+  // Не F12: Windows тримає його для налагоджувача, і реєстрація не вдається.
+  ['Control+Shift+F9', 'hotkeySettings', createSettingsWindow],
   ['Control+Shift+Q', 'hotkeyQuit', () => app.quit()],
 ];
 const hotkeyState = {}; // що вже застосовано: config міняється на кожен рух слайдера
@@ -272,10 +281,24 @@ function applyHotkeys(cfg) {
   for (const [key, field, handler] of HOTKEYS) {
     if (hotkeyState[field] === cfg[field]) continue;
     hotkeyState[field] = cfg[field];
+    let taken = false;
     if (!cfg[field]) globalShortcut.unregister(key);
-    // false = клавішу вже зайняла інша програма (або Windows, як буває з F12).
-    else if (!globalShortcut.register(key, handler)) logRuntimeError('hotkey', `${key} is taken, not registered`);
+    // false = клавішу вже зайняла інша програма.
+    else if (!globalShortcut.register(key, handler)) taken = true;
+    if (taken && !problems.hotkeys.includes(field)) logRuntimeError('hotkey', `${key} is taken, not registered`);
+    problems.hotkeys = problems.hotkeys.filter((f) => f !== field);
+    if (taken) problems.hotkeys.push(field);
+    publishProblems();
   }
+}
+
+// Що не працює і про що треба сказати користувачу, а не лише логу: налаштування
+// показують це біля функції, трей — у підказці й меню.
+const problems = { telemetry: null, hotkeys: [] };
+
+function publishProblems() {
+  if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send('problems', problems);
+  refreshTrayMenu();
 }
 
 // Застосовує вимикачі функцій: при старті і на кожну зміну config, без рестарту.
@@ -301,6 +324,13 @@ ipcMain.handle('config:reset', () => {
 // Відкрити папку логів у провіднику файлів.
 ipcMain.handle('logs:openFolder', () => {
   shell.openPath(app.getPath('logs'));
+});
+
+ipcMain.handle('problems:get', () => problems);
+// Worker, що завис у native-коді, інакше не зупинити.
+ipcMain.handle('app:relaunch', () => {
+  app.relaunch();
+  app.quit();
 });
 
 // ------- Version, updates -------
@@ -377,6 +407,11 @@ app.whenReady().then(() => {
   // щоб користувач міг бачити чи дані з iRacing тікають взагалі.
   try {
     startTelemetry((data) => {
+      const failure = data.failed ? data.irsdkError || 'unknown' : null;
+      if (failure !== problems.telemetry) {
+        problems.telemetry = failure;
+        publishProblems();
+      }
       const key = overlayKey(data);
       if (key !== lastOverlayKey && overlayWin && !overlayWin.isDestroyed()) {
         lastOverlayKey = key;

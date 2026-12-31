@@ -20,13 +20,15 @@ More detail: `docs/architecture.md`, `docs/features.md`, `docs/release-flow.md`,
 
 **Two windows, two preloads.** Keep them separate: the overlay only listens.
 - Overlay (`renderer/`, `preload.js` → `window.overlay`): transparent, frameless, click-through, not focusable, no taskbar entry, level `pop-up-menu`, covers the whole primary display and refits on display changes. Reloads if its renderer crashes.
-- Settings (`settings/`, `preloadSettings.js` → `window.settings`): opened from the tray, F12 or a second launch. Every change applies live.
+- Settings (`settings/`, `preloadSettings.js` → `window.settings`): opened from the tray, Ctrl+Shift+F9 or a second launch. Every change applies live.
 
 **Config** (`config.js`): flat JSON in `userData/config.json`, shallow-merged over `DEFAULTS`. `load()` and `set()` drop keys that are not in `DEFAULTS`. Call `init()` inside `app.whenReady()`.
 
 **Telemetry pipeline**
 - `telemetry.js`: on Windows spawns `telemetry-worker.js`; otherwise runs the mock loop in the main process.
-- `telemetry-worker.js`: owns `irsdk-node` and the 16 ms poll loop. `waitForData(16)` blocks, so it stays off the main thread.
+- `telemetry-worker.js`: owns `irsdk-node` and the poll loop. `waitForData()` blocks until iRacing has a frame, so it stays off the main thread and sets the pace.
+- `lib/worker-supervisor.js`: restarts a crashed worker with growing delays, then gives up visibly; hides the bars when the worker goes silent.
+- `lib/link.js`: live, stale or lost, by the time since the last frame.
 - `lib/frame-reader.js`: reads only the variables in `FIELDS`. A new iRSDK variable goes there (arrays also into `ARRAY_FIELDS`), or it is `undefined`.
 - `lib/telemetry-core.js`: facade over `detection.js`, `state.js`, `process.js`, `session.js`.
 - `lib/overlay-key.js`: `main.js` sends a frame to the overlay only when this key changes. A new drawn value must be added to the key.
@@ -35,7 +37,7 @@ More detail: `docs/architecture.md`, `docs/features.md`, `docs/release-flow.md`,
 - `overlap = clamp01(1 - |delta| / carLength)`; `delta` = wrapped `CarIdxLapDistPct` difference × track length. It sets the fill height.
 - The sign of `delta` anchors the fill: top if the other car is ahead, bottom if behind.
 - Unknown track length: the side still shows, with an empty fill. Never guess a length.
-- iRSDK has no lateral position, only `CarLeftRight`. The state keeps `sideAttr.{leftIdx, rightIdx}`: one side takes the nearest car; 3-wide keeps the car that already had a side and gives the other one the second nearest. With no history: nearest ahead → right, nearest behind → left.
+- iRSDK has no lateral position, only `CarLeftRight`. The state keeps `sideAttr.{leftIdx, rightIdx}`: one side takes the nearest car; 3-wide keeps the car that already had a side and gives the other one the second nearest. With no history the sides cannot be known: `sidesUnknown` is set and both bars are striped. Never guess a side.
 - `sideAttr` is cleared on disconnect and on `SessionNum` change.
 
 **Updater** (`updater.js`): `electron-updater` against this repo's GitHub releases. Checks 15 s after start and on button; downloads only on button; installs on button or on quit. Loaded only when the app is packaged and `checkUpdates` is on. No token, so a private repo gives 404: one log line, no popup.
@@ -53,7 +55,11 @@ Every feature except the overlap bars has a boolean in `DEFAULTS` (list in `docs
 - The single-instance loser calls `app.exit(0)`, not `app.quit()`: `quit` is async, so the duplicate would still start the SDK worker.
 - Never `worker.terminate()`: inside native `waitForData` it aborts the whole process. Post `shutdown` and wait (`stopTelemetry()`).
 - `waitForData` must be the first SDK call of each tick. The native buffer is allocated there, so gating on `sessionStatusOK` before it deadlocks.
-- A disconnect needs 3 missed frames in a row (`DISCONNECT_MISS_THRESHOLD`); one miss is scheduler jitter.
+- No timer between reads in the worker. The SDK returns only the newest frame and Windows timers tick in steps of up to 15.6 ms, so a "16 ms" pause drops a third of the 60 frames per second. `tests/e2e/probe.js` makes timers that coarse on CI.
+- iRacing stalls for fractions of a second while loading. Judge the connection by time (`lib/link.js`), not by a count of missed reads.
+- No CSS transition on the bar fill: it only adds lag to data that arrives 60 times a second.
+- F12 cannot be a global hotkey: Windows reserves it for the debugger.
+- `build.files` is an allowlist. A new top-level folder must be added there and in `scripts/check-package.js`.
 - No `forward: true` on `setIgnoreMouseEvents`: it installs a global mouse hook.
 - Do not use `getWeekendInfo()` / `getDriverInfo()`: they re-parse the whole YAML every call, and one odd driver name breaks it. Use `parseSessionString()`.
 - Keep `autoEnableTelemetry: false`, or iRacing starts writing `.ibt` files.

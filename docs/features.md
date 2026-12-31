@@ -19,10 +19,10 @@ A bar appears on the side where iRacing's `CarLeftRight` reports a car. A light 
 Limits:
 - If iRacing does not report a car alongside, there is no bar.
 - One car length for everyone. A wrong value skews the fill: two 5.6 m cars 2.5 m apart show 47% instead of 55%.
-- 3-wide formed with no car alongside before it: which car is left or right is a guess.
+- 3-wide formed with no car alongside before it: iRacing does not say which car is on which side, so both bars are full height and striped, with no overlap amount, until one car leaves.
 - Two cars on one side: the fill follows the nearer one.
 - Until the track length is known the bar is empty.
-- The fill trails the data by about 90 ms (CSS transition).
+- With no fresh data for 250 ms the bars are hidden.
 - Primary display only. Exclusive fullscreen is not supported.
 
 ## Hide when clear: `hideWhenClear` (`true`)
@@ -47,11 +47,11 @@ Limits: the "right", "bottom" and "centre" buttons use the size of the screen th
 
 ## Hotkeys: `hotkeyToggle`, `hotkeySettings`, `hotkeyQuit` (all `true`)
 
-`Ctrl+Shift+H` shows or hides the overlay, `F12` opens settings (it does not close them), `Ctrl+Shift+Q` quits. Off releases the key. If another program or Windows holds a key, it is not registered and `runtime-errors` gets a line. The tray menu always works.
+`Ctrl+Shift+H` shows or hides the overlay, `Ctrl+Shift+F9` opens settings (it does not close them), `Ctrl+Shift+Q` quits. Off releases the key. If another program holds a key, settings say so next to its switch, the tray tooltip and menu mention it, and `runtime-errors` gets a line. Opening settings tries again. The tray menu always works.
 
 ## Live telemetry in settings: `telemetryDiag` (`true`)
 
-Connection state, `CarLeftRight`, distance to the nearest car, overlap %, tick counter and the iRSDK error if any. Use it to tell "not connected" from "nobody is alongside". An iRSDK load error is sent once at start, so a window opened later does not show it; check `irsdk-load-errors`.
+Connection state, `CarLeftRight`, distance to the nearest car, overlap %, frames per second, frame counter and the iRSDK error if any. Use it to tell "not connected" from "nobody is alongside". If telemetry failed for good, a message with the reason and a restart button is at the top of settings, whatever this switch says.
 
 ## Updates: `checkUpdates` (`true`)
 

@@ -39,7 +39,7 @@ const DEFAULTS = {
   // Дефолт true = поведінка до появи вимикача, тож старий config.json нічого не вимкне.
   twoCarPulse:    true,  // пульсація бара, коли з одного боку дві машини
   hotkeyToggle:   true,  // Ctrl+Shift+H — показати/сховати overlay
-  hotkeySettings: true,  // F12 — налаштування
+  hotkeySettings: true,  // Ctrl+Shift+F9 — налаштування
   hotkeyQuit:     true,  // Ctrl+Shift+Q — вихід
   telemetryDiag:  true,  // живі дані телеметрії у вікні налаштувань
   checkUpdates:   true,  // оновлення з GitHub Releases

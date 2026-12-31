@@ -22,6 +22,12 @@ contextBridge.exposeInMainWorld('settings', {
     set: (v) => ipcRenderer.invoke('startup:set', v),
   },
 
+  problems: {
+    get:      () => ipcRenderer.invoke('problems:get'),
+    onChange: (cb) => ipcRenderer.on('problems', (_, p) => cb(p)),
+  },
+  relaunch: () => ipcRenderer.invoke('app:relaunch'),
+
   onTelemetry: (cb) => ipcRenderer.on('telemetry', (_, data) => cb(data)),
 
   openLogsFolder: () => ipcRenderer.invoke('logs:openFolder'),

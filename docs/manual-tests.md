@@ -1,6 +1,6 @@
 # Manual tests
 
-`npm test` covers the detection maths, side attribution, config, frame reading, overlay key and updater states. `tests/e2e` (Windows CI) covers the real worker against a fake iRacing, the overlay window in mock mode with its switches and crash recovery, and an update download from a local server. The cases below need Windows, iRacing or eyes.
+`npm test` covers the detection maths, side attribution, config, frame reading, overlay key, connection state, worker restarts and updater states. `tests/e2e` (Windows CI) covers the real worker against a fake iRacing with coarse Windows timers, the start of the packaged app, the overlay window in mock mode with its switches and crash recovery, and an update download from a local server. The cases below need Windows, iRacing or eyes.
 
 ## Install
 
@@ -15,13 +15,18 @@
 - [ ] Bars draw over the game and clicks pass through them.
 - [ ] Auto-hide taskbar still pops up.
 - [ ] Car left, then car right: correct side; fill at the top when it is ahead, bottom when behind, height matching the view.
-- [ ] 3-wide: both bars, different fills, sides not swapped.
+- [ ] On track, settings → «Кадрів за секунду» is 58-60.
+- [ ] The bar follows the other car with no visible lag or jitter.
+- [ ] 3-wide after one car was alongside alone: both bars, different fills, sides not swapped.
+- [ ] 3-wide at once (race start): striped bars, then normal ones when a car leaves.
+- [ ] Joining a session and getting in the car: no short disconnect in `irsdk-diagnostics`.
 - [ ] Two cars on one side: that bar pulses.
 - [ ] No leftover bar after the car leaves, after a tow, in the garage or after closing iRacing.
 - [ ] Garage and replay: note what bars and driver count show; nothing is stuck.
 - [ ] Driver count matches the session, without the pace car on a rolling start.
 - [ ] Session change (practice → race) and car change: bars and count still work.
 - [ ] Quit Blindspot while driving: no crash dialog.
+- [ ] Task Manager on track: CPU near 6% of one core, no GPU load, memory near 300 MB (v0.5.0 baseline).
 
 ## Screen
 
@@ -35,7 +40,7 @@
 - [ ] `hideWhenClear` off: empty outlines stay.
 - [ ] `twoCarPulse` off: two cars on one side give a steady bar.
 - [ ] `showDriverCount` off: widget gone.
-- [ ] F12 registers: opens settings while iRacing has focus. If not, `runtime-errors` says it is taken.
+- [ ] Ctrl+Shift+F9 opens settings while iRacing has focus. If another program holds it, settings say so.
 - [ ] Each hotkey switch off: that key does nothing and other programs can use it.
 - [ ] `telemetryDiag` off: live data block hidden.
 - [ ] `diagnosticLogs` off: diagnostic log files stop growing.

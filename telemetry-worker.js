@@ -1,8 +1,5 @@
-// Worker thread для polling-петлі iRSDK. Винесено з main-процесу, бо
-// irsdk.waitForData(16) — блокуючий native WaitForSingleObject — тримає
-// main thread Electron'а на ~60Hz, через що cursor-forwarding для
-// transparent overlay (setIgnoreMouseEvents forward:true) starve'иться,
-// і курсор «дропається» до ~30fps на 144Hz моніторах.
+// Worker thread для читання iRSDK. Винесено з main-процесу, бо
+// irsdk.waitForData() — блокуючий native WaitForSingleObject.
 //
 // Архітектура:
 //   main → Worker     { type:'config', payload:{ carLength, searchRangeFactor, showDriverCount, diagnosticLogs } }
@@ -19,6 +16,7 @@ const { parentPort, workerData } = require('node:worker_threads');
 const core = require('./lib/telemetry-core');
 const { keepDiagLine } = require('./lib/diag-line');
 const { makeFrameReader } = require('./lib/frame-reader');
+const { makeLink } = require('./lib/link');
 
 // appVersion передається з main через workerData; включається у [boot]-діаг,
 // щоб post-fact log analysis (irsdk-diagnostics) мав версію приложення поряд
@@ -27,29 +25,30 @@ const APP_VERSION = (workerData && typeof workerData.appVersion === 'string') ? 
 
 let irsdk = null;
 let reader = null;
-let pollTimer = null;
-let sdkConnected = false;
 let cfg = { carLength: core.FALLBACK_CAR_LENGTH, searchRangeFactor: core.FALLBACK_SEARCH_FACTOR };
 const state = core.makeState();
 
-// Diag state — рахунок тіків / переходи / first-frame guard.
+// Diag state — переходи / first-frame guard.
 let lastSessionStatus = null;
-let pollTickCount = 0;
 let framesReceivedCount = 0;
-let firstDataReceivedAt = null;
 let lastLR = null;
 let lastOnTrack = null;
 let loggedFields = false;
 let lastError = null;
 
-// Дебаунс розриву з'єднання: Windows-планувальник може пропустити 1–2 кадри
-// при jitter'і, waitForData(16) поверне false — без порогу це дає хибний
-// disconnect/reconnect та скидає history/sideEntered. Мінімум 3 послідовні
-// промахи (~48мс) перед тим, як вважати iRacing справді відключеним.
-// Скидається до 0 на КОЖНОМУ успішному кадрі (поза if-sdkConnected),
-// щоб накопичений jitter від попередніх мікро-пропусків не знижував поріг.
-const DISCONNECT_MISS_THRESHOLD = 3;
-let consecutiveMisses = 0;
+// waitForData прокидається, щойно iRacing виклав кадр. Поки гра йде, перевіряємо
+// ще й кожні 16 мс (мінімум native-модуля): сигнал може забрати інша програма.
+const WAIT_LIVE_MS = 16;
+const WAIT_IDLE_MS = 100;
+// Повернулось швидше і без кадру — native не чекав. Тоді пауза, щоб не крутити ядро.
+const MIN_WAIT_MS = 5;
+const HEARTBEAT_MS = 1000;
+const DIAG_HEARTBEAT_MS = 5000;
+const RATE_LOG_MS = 60000;
+const link = makeLink();
+let heartbeatAt = 0;
+let diagHeartbeatAt = 0;
+let rate = { at: 0, frames: 0 };
 
 // Дані з session string читаємо лише коли змінилось з'єднання або SessionNum,
 // а поки довжина траси невідома — раз на SESSION_RETRY_FRAMES кадрів.
@@ -79,14 +78,10 @@ function blankPayload(driverCount) {
 }
 
 function shutdown() {
-  if (pollTimer) {
-    clearInterval(pollTimer);
-    pollTimer = null;
-  }
   if (irsdk && typeof irsdk.stopSDK === 'function') {
     try { irsdk.stopSDK(); } catch (_) {} // eslint-disable-line no-empty -- SDK teardown best-effort; збій stopSDK не блокує shutdown
   }
-  irsdk = null;
+  irsdk = null; // poll() більше не планує себе
   parentPort.close(); // більше нічого не тримає event loop — worker завершується сам
 }
 
@@ -135,119 +130,24 @@ try {
 
 // ---- Polling loop ----
 //
-// ВАЖЛИВО: waitForData(16) має викликатись ПЕРШИМ кожен тік. У @irsdk-node/native
-// буфер _data алокується ЛІНИВО всередині waitForData() на першому успішному
-// кадрі. До цього isConnected() повертає false (бо _data == NULL), а
-// sessionStatusOK теж false. Якщо гейтити на sessionStatusOK ПЕРЕД waitForData —
-// chicken-and-egg deadlock. Підтверджено у irsdk_node.cpp.
-pollTimer = setInterval(() => {
+// Жодного таймера між читаннями: ритм задає сам iRacing. SDK віддає лише найновіший
+// кадр, а таймер Windows спрацьовує кроками до 15.6 мс, тож пауза в 16 мс тривала
+// ~26 мс і губила третину кадрів. setImmediate лише дає обробити config і shutdown.
+//
+// ВАЖЛИВО: waitForData() має викликатись ПЕРШИМ. У @irsdk-node/native буфер _data
+// алокується ЛІНИВО всередині waitForData() на першому успішному кадрі. До цього
+// sessionStatusOK теж false, тож перевірка його наперед — вічне очікування.
+function poll() {
   if (!irsdk) return;
+  const started = performance.now();
+  let gotFrame = false;
   try {
-    pollTickCount++;
-    const hasNewData = irsdk.waitForData(16);
-
-    if (!hasNewData) {
-      // Немає нового кадру — iRacing не запущений / не виробляє телеметрію.
-      consecutiveMisses++;
-      // Оголошуємо disconnect тільки після DISCONNECT_MISS_THRESHOLD послідовних
-      // промахів (~48мс), щоб ігнорувати jitter Windows-планувальника.
-      if (sdkConnected && consecutiveMisses >= DISCONNECT_MISS_THRESHOLD) {
-        sdkConnected = false;
-        post('diag', `[transition] iRacing disconnected at tick ${pollTickCount} (misses=${consecutiveMisses})`);
-        // Скидаємо detection-state: history Map та sideEntered/sideAttr.
-        core.preserveAcrossDisconnect(state);
-        // Після reconnect це може бути інша траса — перечитуємо session string.
-        lastSessionNum = null;
-        sessionShim = null;
-        paceCarIdxSet = new Set();
-        reader.reset();
-        post('telemetry', { connected: false });
-      }
-
-      // Heartbeat у settings UI ~раз на секунду (63 тіків × 16мс = ~1с).
-      // Лише коли disconnect уже оголошено: інакше один пропущений кадр, що збігся
-      // з 63-м тіком, гасив би бари в обхід DISCONNECT_MISS_THRESHOLD.
-      if (!sdkConnected && pollTickCount % 63 === 0) {
-        post('telemetry', { connected: false, sdkLoaded: true });
-      }
-
-      // Heartbeat у diag-лог ~раз на 5с (313 тіків × 16мс).
-      if (pollTickCount % 313 === 0) {
-        post('diag', `[heartbeat] tick=${pollTickCount}, sessionStatusOK=${irsdk.sessionStatusOK}, dataVer=${irsdk.currDataVersion}, framesReceived=${framesReceivedCount}`);
-      }
-
-      const currentStatus = irsdk.sessionStatusOK;
-      if (currentStatus !== lastSessionStatus) {
-        post('diag', `[transition] sessionStatusOK ${lastSessionStatus} -> ${currentStatus}`);
-        lastSessionStatus = currentStatus;
-      }
-      return;
-    }
-
-    // Скидаємо лічильник промахів на КОЖНОМУ успішному кадрі — поза блоком
-    // if(sdkConnected), бо накопичений jitter між сесіями не повинен
-    // знижувати ефективний поріг при наступному burst'і.
-    consecutiveMisses = 0;
-    framesReceivedCount++;
-    if (!firstDataReceivedAt) {
-      firstDataReceivedAt = Date.now();
-      post('diag', `[transition] first telemetry frame received at tick ${pollTickCount}, sessionStatusOK=${irsdk.sessionStatusOK}`);
-    }
-
-    if (!sdkConnected) {
-      sdkConnected = true;
-      post('diag', `[transition] iRacing connected at tick ${pollTickCount}`);
-      post('telemetry', { connected: true, lr: core.LR.Clear, overlap: 0, hasLeft: false, hasRight: false });
-    }
-
-    const currentStatus = irsdk.sessionStatusOK;
-    if (currentStatus !== lastSessionStatus) {
-      post('diag', `[transition] sessionStatusOK ${lastSessionStatus} -> ${currentStatus}`);
-      lastSessionStatus = currentStatus;
-    }
-
-    const { values: v, allFields } = reader.read();
-
-    if (!loggedFields && allFields) {
-      loggedFields = true;
-      post('fields', allFields);
-      post('diag', `[first-frame] fields: ${allFields.length} keys`);
-      const sample = { IsOnTrack: v.IsOnTrack, PlayerCarIdx: v.PlayerCarIdx, CarLeftRight: v.CarLeftRight };
-      post('diag', `[first-frame] sample: ${JSON.stringify(sample)}`);
-    }
-
-    if (typeof v.SessionNum === 'number' && v.SessionNum !== lastSessionNum) {
-      // Скидаємо sideAttr при зміні сесії: carIdx-маппінг між сесіями невалідний.
-      core.resetForNewSession(state);
-      lastSessionNum = v.SessionNum;
-      readSession();
-    } else if (!sessionShim && framesReceivedCount % SESSION_RETRY_FRAMES === 0) {
-      readSession();
-    }
-
-    // Спредуємо paceCarIdxSet у v — підхоплюється computeDriverCount,
-    // який виключає pace-car зі загального лічильника учасників.
-    const vWithPace = { ...v, paceCarIdxSet };
-
-    // Snapshot ~раз на 60с (3750 кадрів × 16мс) — без per-tick спаму.
-    if (framesReceivedCount % 3750 === 0 && framesReceivedCount > 0) {
-      post('diag', `[snapshot] frames=${framesReceivedCount}, lr=${v.CarLeftRight}, onTrack=${v.IsOnTrack}, dataVer=${irsdk.currDataVersion}`);
-    }
-
-    if (v.CarLeftRight !== lastLR) {
-      post('diag', `[lr] ${lastLR} -> ${v.CarLeftRight} (frame ${framesReceivedCount})`);
-      lastLR = v.CarLeftRight;
-    }
-    if (v.IsOnTrack !== lastOnTrack) {
-      post('diag', `[onTrack] ${lastOnTrack} -> ${v.IsOnTrack} (frame ${framesReceivedCount})`);
-      lastOnTrack = v.IsOnTrack;
-    }
-
-    // null = гравця немає у масивах кадру. Гасимо бари, щоб на екрані не лишився
-    // останній стан.
-    post('telemetry', core.process({ values: vWithPace }, sessionShim, state, cfg)
-      || blankPayload(cfg.showDriverCount === false ? null : core.computeDriverCount(vWithPace)));
-    lastError = null;
+    gotFrame = irsdk.waitForData(link.state === 'lost' ? WAIT_IDLE_MS : WAIT_LIVE_MS);
+    const now = performance.now();
+    logSdkStatus();
+    if (gotFrame) onFrame(now);
+    else onMiss(now);
+    if (gotFrame) lastError = null;
   } catch (e) {
     // Однакова помилка щокадру = один рядок у лозі, а не 60 за секунду. Бари
     // гасимо, щоб не показувати застарілий стан.
@@ -258,4 +158,93 @@ pollTimer = setInterval(() => {
       post('telemetry', blankPayload(null));
     }
   }
-}, 16);
+  if (!gotFrame && performance.now() - started < MIN_WAIT_MS) setTimeout(poll, WAIT_LIVE_MS);
+  else setImmediate(poll);
+}
+
+function logSdkStatus() {
+  const currentStatus = irsdk.sessionStatusOK;
+  if (currentStatus === lastSessionStatus) return;
+  post('diag', `[transition] sessionStatusOK ${lastSessionStatus} -> ${currentStatus}`);
+  lastSessionStatus = currentStatus;
+}
+
+function onMiss(now) {
+  const event = link.miss(now, irsdk.sessionStatusOK);
+  if (event === 'stale') {
+    post('diag', `[transition] no frames, bars hidden (frame ${framesReceivedCount})`);
+    post('telemetry', { ...blankPayload(null), stale: true });
+  } else if (event === 'lost') {
+    post('diag', `[transition] iRacing disconnected (frame ${framesReceivedCount})`);
+    // Скидаємо detection-state: history Map та sideEntered/sideAttr.
+    core.preserveAcrossDisconnect(state);
+    // Після reconnect це може бути інша траса — перечитуємо session string.
+    lastSessionNum = null;
+    sessionShim = null;
+    paceCarIdxSet = new Set();
+    reader.reset();
+    post('telemetry', { connected: false });
+  }
+  // Щосекунди озиваємось: main бачить, що worker живий, а settings — що SDK чекає.
+  if (link.state !== 'live' && now - heartbeatAt >= HEARTBEAT_MS) {
+    heartbeatAt = now;
+    post('telemetry', link.state === 'lost' ? { connected: false, sdkLoaded: true } : { ...blankPayload(null), stale: true });
+  }
+  if (link.state === 'lost' && now - diagHeartbeatAt >= DIAG_HEARTBEAT_MS) {
+    diagHeartbeatAt = now;
+    post('diag', `[heartbeat] sessionStatusOK=${irsdk.sessionStatusOK}, dataVer=${irsdk.currDataVersion}, framesReceived=${framesReceivedCount}`);
+  }
+}
+
+function onFrame(now) {
+  framesReceivedCount++;
+  if (link.frame(now) === 'connected') {
+    post('diag', `[transition] iRacing connected, sessionStatusOK=${irsdk.sessionStatusOK}`);
+    post('telemetry', { connected: true, lr: core.LR.Clear, overlap: 0, hasLeft: false, hasRight: false });
+    rate = { at: now, frames: 0 };
+  }
+  rate.frames++;
+  if (now - rate.at >= RATE_LOG_MS) {
+    post('diag', `[rate] ${(rate.frames / (now - rate.at) * 1000).toFixed(1)} frames/s, frames=${framesReceivedCount}, dataVer=${irsdk.currDataVersion}`);
+    rate = { at: now, frames: 0 };
+  }
+
+  const { values: v, allFields } = reader.read();
+
+  if (!loggedFields && allFields) {
+    loggedFields = true;
+    post('fields', allFields);
+    post('diag', `[first-frame] fields: ${allFields.length} keys`);
+    const sample = { IsOnTrack: v.IsOnTrack, PlayerCarIdx: v.PlayerCarIdx, CarLeftRight: v.CarLeftRight };
+    post('diag', `[first-frame] sample: ${JSON.stringify(sample)}`);
+  }
+
+  if (typeof v.SessionNum === 'number' && v.SessionNum !== lastSessionNum) {
+    // Скидаємо sideAttr при зміні сесії: carIdx-маппінг між сесіями невалідний.
+    core.resetForNewSession(state);
+    lastSessionNum = v.SessionNum;
+    readSession();
+  } else if (!sessionShim && framesReceivedCount % SESSION_RETRY_FRAMES === 0) {
+    readSession();
+  }
+
+  // Спредуємо paceCarIdxSet у v — підхоплюється computeDriverCount,
+  // який виключає pace-car зі загального лічильника учасників.
+  const vWithPace = { ...v, paceCarIdxSet };
+
+  if (v.CarLeftRight !== lastLR) {
+    post('diag', `[lr] ${lastLR} -> ${v.CarLeftRight} (frame ${framesReceivedCount})`);
+    lastLR = v.CarLeftRight;
+  }
+  if (v.IsOnTrack !== lastOnTrack) {
+    post('diag', `[onTrack] ${lastOnTrack} -> ${v.IsOnTrack} (frame ${framesReceivedCount})`);
+    lastOnTrack = v.IsOnTrack;
+  }
+
+  // null = гравця немає у масивах кадру. Гасимо бари, щоб на екрані не лишився
+  // останній стан.
+  post('telemetry', core.process({ values: vWithPace }, sessionShim, state, cfg)
+    || blankPayload(cfg.showDriverCount === false ? null : core.computeDriverCount(vWithPace)));
+}
+
+poll();

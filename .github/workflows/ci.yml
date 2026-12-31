@@ -56,6 +56,23 @@ jobs:
       - name: Updater test (local feed)
         run: npx electron tests/e2e/updater.js
 
+      # Той самий пакет, що піде в інсталятор: зайвого немає, нічого не бракує, стартує.
+      - name: Packaged app contents and start
+        shell: pwsh
+        run: |
+          npx electron-builder --win dir --publish never
+          if ($LASTEXITCODE) { exit 1 }
+          node scripts/check-package.js dist/win-unpacked/resources/app.asar
+          if ($LASTEXITCODE) { exit 1 }
+          $app = Start-Process dist/win-unpacked/Blindspot.exe -PassThru
+          Start-Sleep 8
+          if ($app.HasExited) { Write-Error "exited with code $($app.ExitCode)"; exit 1 }
+          Stop-Process -Name Blindspot -Force
+          $logs = "$env:APPDATA/blindspot/logs"
+          Get-Content "$logs/*.log"
+          if (Test-Path "$logs/runtime-errors-*.log") { Write-Error 'runtime errors on start'; exit 1 }
+          if (-not (Select-String -Path "$logs/irsdk-diagnostics-*.log" -Pattern 'irsdk-node loaded successfully' -Quiet)) { Write-Error 'telemetry worker did not start'; exit 1 }
+
       - name: Keep the screenshots
         if: success() || failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

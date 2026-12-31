@@ -28,9 +28,8 @@ html, body {
 .bar.visible { display: block; }
 
 .fill {
-  /* top + height (а не bottom + height) — щоб напрямок росту fill'а
-     міг змінюватись залежно від фази (попереду/позаду), і при цьому
-     зміна анімувалась рівномірно одним переходом. */
+  /* Без transition: положення приходить 60 разів на секунду, а анімація лише
+     відставала б від нього. */
   position: absolute;
   top: 100%;
   left: 0;
@@ -38,7 +37,6 @@ html, body {
   height: 0%;
   background: var(--bar-color, #ff8c1a);
   opacity: 0;
-  transition: top 90ms linear, height 90ms linear, opacity 160ms;
 }
 
 .fill.active { opacity: var(--bar-opacity, 0.9); }
@@ -56,6 +54,11 @@ html, body {
 }
 .fill { overflow: hidden; }
 .fill.ahead::after { top: auto; bottom: 0; }
+
+.fill.unsure {
+  background: repeating-linear-gradient(-45deg, var(--bar-color, #ff8c1a) 0 10px, transparent 10px 20px);
+}
+.fill.unsure::after { display: none; }
 
 /* Пульс при двох машинах поруч (twoLeft / twoRight).
    Довгі форми замість shorthand — для ревʼю зрозуміліше. */
@@ -93,3 +96,18 @@ html, body {
   height: 16px;
 }
 
+
+/* Телеметрія не працює: без цього порожній екран означав би «поруч нікого». */
+.notice {
+  display: none;
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border-radius: 4px;
+  background: #20262b;
+  color: #ff8f80;
+  font: 600 14px Bahnschrift, "Segoe UI", sans-serif;
+}
+.notice.visible { display: block; }

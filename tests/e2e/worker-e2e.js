@@ -70,6 +70,13 @@ sim.on('exit', async (code) => {
   const lastLeft = p.lastIndexOf(left.at(-1));
   const firstRight = p.indexOf(right[0]);
   assert.ok(p.slice(lastLeft, firstRight).some((x) => x.connected === false), 'disconnect reported between sessions');
+  // iRacing віддає 60 кадрів/с; таймери у worker'і навмисно грубі (probe.js).
+  assert.ok(window.length / seconds > 58, `reads every frame, got ${(window.length / seconds).toFixed(1)}/s`);
+  // Затик 120 мс непомітний, 700 мс гасить бари, але не рве з'єднання.
+  const phaseA = p.slice(p.indexOf(left[0]), lastLeft);
+  assert.ok(phaseA.every((x) => x.connected), 'a stall is not a disconnect');
+  assert.ok(phaseA.some((x) => x.stale && !x.hasLeft), 'bars hidden while the data is stale');
+  assert.equal(diag.filter((d) => d.includes('bars hidden')).length, 1, 'only the long stall hides the bars');
   assert.ok(!diag.some((d) => d.startsWith('[error]')), 'no poll errors');
   assert.equal(exitCode, 0, 'worker stops by itself on shutdown');
   console.log('e2e ok');

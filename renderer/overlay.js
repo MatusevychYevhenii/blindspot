@@ -87,7 +87,7 @@ function setSide(side, hasIt, data) {
     fill.classList.remove('active');
     // Прибираємо two-car до return — інакше анімація пульсу залишиться
     // на прихованому/очищеному барі і засвітиться при наступному появі.
-    fill.classList.remove('two-car');
+    fill.classList.remove('two-car', 'unsure');
     fill.style.height = '0%';
     fill.style.top = '100%';
     return;
@@ -114,7 +114,11 @@ function setSide(side, hasIt, data) {
   const sidePhase = side === 'L'
     ? (data.phaseLeft != null ? data.phaseLeft : data.phase)
     : (data.phaseRight != null ? data.phaseRight : data.phase);
-  const overlapPct = Math.round(sideOverlap * 100);
+  // 3-wide без історії: машини з обох боків є, але яка де — невідомо. Тоді весь
+  // бар смугастий: «зайнято», без вигаданого перекриття.
+  fill.classList.toggle('unsure', !!data.sidesUnknown);
+  // Крок 0.2% ≈ 1 px на барі 480 px: заливка йде за даними без ривків і без transition.
+  const overlapPct = data.sidesUnknown ? 100 : Math.round(sideOverlap * 500) / 5;
   const ahead = sidePhase > 0;
   const topPct = ahead ? 0 : (100 - overlapPct);
 
@@ -125,6 +129,7 @@ function setSide(side, hasIt, data) {
 
 function update(data) {
   if (!data) return;
+  $('notice').classList.toggle('visible', !!data.failed);
 
   if (data.connected === false) {
     setSide('L', false);

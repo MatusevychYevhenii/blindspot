@@ -34,6 +34,7 @@ async function init() {
   cfg = await window.settings.getConfig();
   fillForm(cfg);
   bindEvents();
+  await initProblems();
   await initVersion();
   await initUpdates();
   await initStartup();
@@ -46,11 +47,42 @@ async function init() {
 const LR_LABELS = ['Off', 'Clear', 'CarLeft', 'CarRight', '3-Wide', '2 Cars Left', '2 Cars Right'];
 let tickCount = 0;
 
+// iRacing віддає 60 кадрів за секунду; помітно менше — частина губиться.
+let rate = { at: 0, frames: 0 };
+function countRate(live) {
+  const now = performance.now();
+  if (!live) {
+    rate = { at: 0, frames: 0 };
+    $('diagRate').textContent = '—';
+    return;
+  }
+  if (!rate.at) rate = { at: now, frames: 0 };
+  else rate.frames++;
+  if (now - rate.at < 1000) return;
+  $('diagRate').textContent = String(Math.round(rate.frames / (now - rate.at) * 1000));
+  rate = { at: now, frames: 0 };
+}
+
+// ----- Що не працює -----
+async function initProblems() {
+  const show = (p) => {
+    $('telemetryProblem').classList.toggle('hidden', !p.telemetry);
+    $('telemetryProblemText').textContent = p.telemetry || '';
+    for (const f of ['hotkeyToggle', 'hotkeySettings', 'hotkeyQuit']) {
+      $(f + 'Taken').classList.toggle('hidden', !p.hotkeys.includes(f));
+    }
+  };
+  window.settings.problems.onChange(show);
+  $('relaunchBtn').addEventListener('click', () => window.settings.relaunch());
+  show(await window.settings.problems.get());
+}
+
 function initTelemetryDiag() {
   window.settings.onTelemetry((data) => {
     if (!data) return;
     tickCount++;
     $('diagTicks').textContent = String(tickCount);
+    countRate(data.connected !== false && !data.stale);
 
     // iRSDK error — показуємо причину mock-фолбеку, якщо є.
     // Раніше при провалі require('irsdk-node') на packaged Windows

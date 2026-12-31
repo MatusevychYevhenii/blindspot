@@ -47,6 +47,11 @@
   </aside>
 
   <main class="settings">
+    <div class="alert hidden" id="telemetryProblem" role="alert">
+      <p>Бари не працюють: немає зв'язку з iRacing. Перезапусти Blindspot.</p>
+      <p class="hint" id="telemetryProblemText"></p>
+      <button id="relaunchBtn" type="button">Перезапустити Blindspot</button>
+    </div>
     <section>
       <h2>Бари перекриття</h2>
 
@@ -97,6 +102,8 @@
         <span>Пульсувати, коли з одного боку дві машини</span>
         <input type="checkbox" class="switch" id="twoCarPulse" />
       </label>
+
+      <p class="hint">Смугастий бар: машини з обох боків, але iRacing не каже, яка з них де.</p>
 
       <details>
         <summary>Точність перекриття</summary>
@@ -158,14 +165,17 @@
         <span>Показати або сховати бари <kbd>Ctrl+Shift+H</kbd></span>
         <input type="checkbox" class="switch" id="hotkeyToggle" />
       </label>
+      <p class="error hidden" id="hotkeyToggleTaken">Клавішу зайняла інша програма, тут вона не працює.</p>
       <label class="row">
-        <span>Відкрити налаштування <kbd>F12</kbd></span>
+        <span>Відкрити налаштування <kbd>Ctrl+Shift+F9</kbd></span>
         <input type="checkbox" class="switch" id="hotkeySettings" />
       </label>
+      <p class="error hidden" id="hotkeySettingsTaken">Клавішу зайняла інша програма, тут вона не працює.</p>
       <label class="row">
         <span>Вийти з Blindspot <kbd>Ctrl+Shift+Q</kbd></span>
         <input type="checkbox" class="switch" id="hotkeyQuit" />
       </label>
+      <p class="error hidden" id="hotkeyQuitTaken">Клавішу зайняла інша програма, тут вона не працює.</p>
       <p class="hint">Те саме завжди є в меню іконки біля годинника.</p>
     </section>
 
@@ -193,6 +203,7 @@
         <div class="row"><span>Сигнал спотера</span><output class="wide" id="diagLR">—</output></div>
         <div class="row"><span>Найближча машина</span><output class="wide" id="diagNeighbor">—</output></div>
         <div class="row"><span>Перекриття</span><output class="wide" id="diagOverlap">—</output></div>
+        <div class="row"><span>Кадрів за секунду</span><output class="wide" id="diagRate">—</output></div>
         <div class="row"><span>Отримано кадрів</span><output class="wide" id="diagTicks">0</output></div>
         <p class="hint">«Clear» означає, що iRacing не бачить нікого поруч. Тоді барів на екрані немає.</p>
       </div>

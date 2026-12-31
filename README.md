@@ -2,6 +2,8 @@
 
 A Windows overlay for iRacing. When a car is alongside, a bar appears on the left or right of the screen, and the **fill of the bar shows how much that car overlaps you**. A full bar means door to door. The fill sits at the top when the other car is ahead and at the bottom when it is behind. There is no percent number on the overlay.
 
+**Striped bars** on both sides mean cars on both sides at once, when iRacing gives no way to tell which car is on which side. They turn into normal fills once one of the cars has been alongside alone.
+
 iRacing's built-in Visual Spotter only lights LEFT / RIGHT; it does not show the amount.
 
 ## Install
@@ -25,9 +27,11 @@ Set **Settings → Точність перекриття → Довжина ма
 
 | Key | Action |
 |---|---|
-| `F12` | Open settings |
+| `Ctrl+Shift+F9` | Open settings |
 | `Ctrl+Shift+H` | Show / hide the overlay |
 | `Ctrl+Shift+Q` | Quit |
+
+If another program already holds a key, settings say so next to it.
 
 ## Features and switches
 
@@ -39,7 +43,7 @@ The bars are always on. Everything else can be turned on or off in settings.
 | Pulse when two cars are on one side | on |
 | Driver count (car icon and number) | on |
 | `Ctrl+Shift+H` hotkey | on |
-| `F12` hotkey | on |
+| `Ctrl+Shift+F9` hotkey | on |
 | `Ctrl+Shift+Q` hotkey | on |
 | Live telemetry in the settings window | on |
 | Updates from inside the app | on |
@@ -56,7 +60,9 @@ Bar colour, size, position and opacity are in settings too.
 
 ## Problems
 
-If no bar appears, open Settings → Живі дані з iRacing: it shows whether iRacing is connected and what its spotter reports. Logs: Settings → Програма → «Відкрити папку логів».
+If no bar appears, open Settings → Живі дані з iRacing: it shows whether iRacing is connected and what its spotter reports. «Кадрів за секунду» should be close to 60 on track.
+
+If the overlay says «Бари не працюють», open settings: they show the reason and a restart button. Logs: Settings → Програма → «Відкрити папку логів».
 
 ## Development
 

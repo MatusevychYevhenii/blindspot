@@ -25,6 +25,11 @@ async function until(what, fn) {
 const bail = (e) => { console.error(e); app.exit(1); };
 setTimeout(() => bail(new Error('overlay-window test: global timeout')), 75000);
 
+// Клавішу налаштувань «зайняла» інша програма.
+const SETTINGS_KEY = 'Control+Shift+F9';
+const realRegister = globalShortcut.register;
+globalShortcut.register = (key, fn) => key !== SETTINGS_KEY && realRegister.call(globalShortcut, key, fn);
+
 require('../../main.js');
 
 app.whenReady().then(async () => {
@@ -68,12 +73,34 @@ app.whenReady().then(async () => {
   await sleep(200);
   assert.deepEqual(win.getBounds(), primary, 'refits after a display change');
 
+  // Бар іде за даними в тому ж кадрі, без анімації; невідомі сторони — смугасті.
+  const draw = (d) => js(`(() => { update(${JSON.stringify({ connected: true, ...d })});
+    const css = (id) => { const f = document.getElementById(id); const s = getComputedStyle(f);
+      return [Math.round(f.offsetHeight / f.parentElement.clientHeight * 100), s.opacity, f.classList.contains('unsure')]; };
+    return { left: css('leftFill'), right: css('rightFill'), notice: document.getElementById('notice').offsetHeight > 0 }; })()`);
+  const lone = { hasLeft: true, overlapLeft: 0.2, phaseLeft: 1 };
+  assert.deepEqual((await draw(lone)).left, [20, '0.9', false]);
+  assert.deepEqual((await draw({ ...lone, overlapLeft: 0.8 })).left, [80, '0.9', false]);
+  const wide = await draw({ hasLeft: true, hasRight: true, sidesUnknown: true, overlapLeft: 0, overlapRight: 0 });
+  assert.deepEqual([wide.left, wide.right], [[100, '0.9', true], [100, '0.9', true]]);
+  assert.deepEqual((await draw(lone)).left, [20, '0.9', false], 'stripes go away');
+  assert.equal((await draw({ connected: false, failed: true })).notice, true);
+  assert.equal((await draw(lone)).notice, false);
+
   // Вимикачі діють одразу і зберігаються: вимикаємо все через справжнє вікно налаштувань.
   app.emit('second-instance');
   const settings = BrowserWindow.getAllWindows().find((w) => w !== win);
   const inSettings = (code) => settings.webContents.executeJavaScript(code);
   const ticks = () => inSettings(`Number(document.getElementById('diagTicks').textContent)`);
   await until('live data in settings', async () => (await ticks()) > 0);
+  const shown = (id) => inSettings(`document.getElementById('${id}').offsetHeight > 0`);
+  assert.equal(await shown('hotkeySettingsTaken'), true, 'a taken hotkey is visible in settings');
+  assert.equal(await shown('hotkeyToggleTaken'), false);
+  globalShortcut.register = realRegister;
+  app.emit('second-instance'); // повторне відкриття пробує ще раз
+  await until('hotkey warning gone', async () => !(await shown('hotkeySettingsTaken')));
+  assert.equal(globalShortcut.isRegistered(SETTINGS_KEY), true);
+
   // Приклад у налаштуваннях: суперник на чверть машини попереду → 75% від верху.
   const demo = await inSettings(`(() => { const s = document.getElementById('scrub'); s.value = 0.25;
     s.dispatchEvent(new Event('input')); const f = document.getElementById('demoFill').style; return [f.top, f.height]; })()`);

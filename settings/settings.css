@@ -224,3 +224,7 @@ section > button, fieldset > button { margin-top: 8px; }
 .hidden { display: none; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+.alert { max-width: 620px; margin-top: 22px; padding: 14px; border-left: 4px solid var(--error); background: var(--shoulder); }
+.alert button { margin-top: 10px; }
+.alert.hidden { display: none; }
