@@ -60,6 +60,7 @@ Every feature except the overlap bars has a boolean in `DEFAULTS` (list in `docs
 - SVG icons are inlined in the HTML: `fill="currentColor"` does not work through `<img>`.
 - CSP has no `unsafe-inline`: no `style="..."` or `<style>`. Toggle a class (`.hidden` in settings); `el.style.x = ...` from JS is fine.
 - `asarUnpack` must cover `@irsdk-node/native/prebuilds`: a `.node` file cannot load from `app.asar`.
+- `overrides` in `package.json` replaces vulnerable versions pulled by `@irsdk-node/native` and `electron-builder`. Drop an entry when the parent package asks for a fixed version itself.
 - CI and release are pinned to `windows-2022`: newer MSVC crashed (C1001) building `@irsdk-node/native`.
 - CI `bash` steps run with `-eo pipefail`: a `grep` with no match fails the step.
 

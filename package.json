@@ -28,6 +28,13 @@
     "eslint": "^10.17.0",
     "globals": "^17.15.1"
   },
+  "overrides": {
+    "node-gyp": "13.2.0",
+    "tar": "8.2.2",
+    "semver@~7.7.3": "7.8.6",
+    "minimatch@^9.0.3": "11.0.26",
+    "minimatch@^10.2.5": "11.0.26"
+  },
   "build": {
     "appId": "app.blindspot.spotter",
     "productName": "Blindspot",
