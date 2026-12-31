@@ -40,8 +40,12 @@ let lastError = null;
 // ще й кожні 16 мс (мінімум native-модуля): сигнал може забрати інша програма.
 const WAIT_LIVE_MS = 16;
 const WAIT_IDLE_MS = 100;
-// Повернулось швидше і без кадру — native не чекав. Тоді пауза, щоб не крутити ядро.
+// Повернулось швидше і без кадру — native не чекав. Один раз це норма: кадр узяли ще
+// до очікування, а його сигнал лишився. Повторюється — пауза, щоб не крутити ядро;
+// коротка, бо Windows розтягне її до свого кроку 15.6 мс, а кадр триває 16.7 мс.
 const MIN_WAIT_MS = 5;
+const SPIN_PAUSE_MS = 4;
+let earlyMisses = 0;
 const HEARTBEAT_MS = 1000;
 const DIAG_HEARTBEAT_MS = 5000;
 const RATE_LOG_MS = 60000;
@@ -158,7 +162,9 @@ function poll() {
       post('telemetry', blankPayload(null));
     }
   }
-  if (!gotFrame && performance.now() - started < MIN_WAIT_MS) setTimeout(poll, WAIT_LIVE_MS);
+  const early = !gotFrame && performance.now() - started < MIN_WAIT_MS;
+  earlyMisses = early ? earlyMisses + 1 : 0;
+  if (earlyMisses > 1) setTimeout(poll, link.state === 'lost' ? WAIT_IDLE_MS : SPIN_PAUSE_MS);
   else setImmediate(poll);
 }
 

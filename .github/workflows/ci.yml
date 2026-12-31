@@ -48,7 +48,10 @@ jobs:
 
       # Справжній native-модуль і worker проти імітації iRacing у shared memory.
       - name: End-to-end telemetry test
-        run: node tests/e2e/worker-e2e.js
+        run: |
+          node tests/e2e/worker-e2e.js
+          if ($LASTEXITCODE) { exit 1 }
+          node tests/e2e/worker-e2e.js --stuck-event
 
       - name: Overlay window test (mock telemetry)
         run: npx electron tests/e2e/overlay-window.js "$env:RUNNER_TEMP/overlay.png"

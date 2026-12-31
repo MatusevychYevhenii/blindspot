@@ -42,7 +42,7 @@ On quit, `will-quit` is held until the worker exits, 1 s at most.
 - The player is `PlayerCarIdx`, with `CamCarIdx` only as a fallback when it is missing.
 - If the player is not in the frame arrays, the worker sends a blank frame so no old bar stays on screen.
 - The same poll error is logged once, and the bars are blanked.
-- The loop has no timer: `waitForData(16)` returns when iRacing signals a frame, then `setImmediate` lets config and shutdown messages in. While disconnected it waits 100 ms at a time. If the native call returns early with no frame, the loop sleeps 16 ms instead of spinning.
+- The loop has no timer: `waitForData(16)` returns when iRacing signals a frame, then `setImmediate` lets config and shutdown messages in. While disconnected it waits 100 ms at a time. A frame found before the wait leaves its signal behind, so the next call returns at once with nothing: the loop retries immediately, and pauses 4 ms only if that repeats.
 - With no frames, a heartbeat goes out once a second.
 - Session string (`TrackLength`, pace car indices) is read when `SessionNum` changes, after a reconnect, and every 60 frames while the track length is still unknown.
 - `frame-reader.js` does a full read on the first frame, on a new connection or when the variable layout changes (another car). It only asks for variables that exist: a missing one crashes the native module.

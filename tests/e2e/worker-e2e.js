@@ -1,15 +1,16 @@
 // Справжній telemetry-worker + native irsdk проти FakeSim.cs. Лише Windows.
-//   node tests/e2e/worker-e2e.js [шлях до кореня застосунку] [--measure-only]
+//   node tests/e2e/worker-e2e.js [шлях до кореня застосунку] [--measure-only] [--stuck-event]
 const { Worker } = require('node:worker_threads');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 
 const measureOnly = process.argv.includes('--measure-only');
+const stuckEvent = process.argv.includes('--stuck-event');
 const root = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) || path.join(__dirname, '../..'));
 const cs = path.join(__dirname, 'FakeSim.cs').replaceAll("'", "''");
 const sim = spawn('pwsh', ['-NoProfile', '-Command',
-  `$ErrorActionPreference='Stop'; Add-Type -TypeDefinition (Get-Content -Raw '${cs}'); [FakeSim]::Run()`],
+  `$ErrorActionPreference='Stop'; Add-Type -TypeDefinition (Get-Content -Raw '${cs}'); [FakeSim]::Run($${stuckEvent})`],
 { stdio: ['ignore', 'pipe', 'inherit'] });
 
 const events = [];

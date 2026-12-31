@@ -124,13 +124,14 @@ public class FakeSim
         mem.Write(4, 0);
     }
 
-    public static void Run()
+    // stuckEvent: сигнал ніколи не скидається, тож очікування в native не працює.
+    public static void Run(bool stuckEvent)
     {
         timeBeginPeriod(1);
         FakeSim sim = new FakeSim();
         using (MemoryMappedFile f = MemoryMappedFile.CreateNew("Local\\IRSDKMemMapFileName", MemSize))
         using (sim.mem = f.CreateViewAccessor())
-        using (sim.ev = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\IRSDKDataValidEvent"))
+        using (sim.ev = new EventWaitHandle(stuckEvent, stuckEvent ? EventResetMode.ManualReset : EventResetMode.AutoReset, "Local\\IRSDKDataValidEvent"))
         {
             Console.WriteLine("ready");
             sim.Phase(false, 9, 6930, 1.411, 2, "Driver 7");
