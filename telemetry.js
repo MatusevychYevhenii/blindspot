@@ -87,8 +87,8 @@ function startTelemetry(cb, cfgProvider, errorCb, opts) {
 
 // Лише те, що потрібно worker'у.
 function workerConfig(cfg) {
-  const { carLength, searchRangeFactor, showDriverCount, diagnosticLogs } = cfg;
-  return { carLength, searchRangeFactor, showDriverCount, diagnosticLogs };
+  const { carLength, carLengthByModel, searchRangeFactor, showDriverCount, diagnosticLogs } = cfg;
+  return { carLength, carLengthByModel, searchRangeFactor, showDriverCount, diagnosticLogs };
 }
 
 // updateConfig: викликається з main.js при кожній зміні конфігу

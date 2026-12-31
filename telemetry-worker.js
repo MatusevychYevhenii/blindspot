@@ -2,7 +2,7 @@
 // irsdk.waitForData() — блокуючий native WaitForSingleObject.
 //
 // Архітектура:
-//   main → Worker     { type:'config', payload:{ carLength, searchRangeFactor, showDriverCount, diagnosticLogs } }
+//   main → Worker     { type:'config', payload:{ carLength, carLengthByModel, searchRangeFactor, showDriverCount, diagnosticLogs } }
 //   main → Worker     { type:'shutdown' }
 //   Worker → main     { type:'telemetry', payload:<process()-result | heartbeat> }
 //   Worker → main     { type:'diag',      payload:'<line>' }
@@ -56,20 +56,48 @@ let rate = { at: 0, frames: 0, gap: 0 };
 let lastFrameAt = 0; // 0 = попереднього кадру в цьому з'єднанні не було
 
 // Дані з session string читаємо лише коли змінилось з'єднання або SessionNum,
-// а поки довжина траси невідома — раз на SESSION_RETRY_FRAMES кадрів.
+// а поки довжина траси невідома — раз на SESSION_RETRY_FRAMES кадрів. Пілоти
+// заходять і міняють машини посеред сесії, тож оновлений рядок перечитуємо раз на
+// SESSION_REREAD_MS, а коли поруч машина без моделі — раз на SESSION_UNKNOWN_MS.
 // Pace-car CarIdx-и — Set, бо computeDriverCount робить .has(i) щокадру.
 const SESSION_RETRY_FRAMES = 60;
+const SESSION_REREAD_MS = 10000;
+const SESSION_UNKNOWN_MS = 1000;
 let lastSessionNum = null;
+let sessionVersion = null;
+let sessionReadAt = 0;
+let lastSessionLine = '';
+let lastCarsLine = '';
+let playerIdx = null;
+let unknownNear = false;
 let sessionShim = null;            // { WeekendInfo: { TrackLength } } або null
 let paceCarIdxSet = new Set();
+let carPaths = new Map();         // CarIdx → CarPath
 
-function readSession() {
+function readSession(now) {
+  sessionVersion = irsdk.currDataVersion;
+  sessionReadAt = now;
   // _sdk.getSessionData() віддає сирий рядок; публічний getSessionData()
   // щоразу парсить увесь YAML (див. lib/session.js).
   const s = core.parseSessionString(irsdk._sdk.getSessionData());
   sessionShim = s.trackLength ? { WeekendInfo: { TrackLength: s.trackLength } } : null;
   paceCarIdxSet = new Set(s.paceCarIdxs);
-  post('diag', `[session] SessionNum=${lastSessionNum}, TrackName=${s.trackName || '?'}, TrackLength=${s.trackLength || '?'}, paceCarIdxs=[${s.paceCarIdxs.join(',')}]`);
+  carPaths = s.carPaths;
+  const line = `[session] SessionNum=${lastSessionNum}, TrackName=${s.trackName || '?'}, TrackLength=${s.trackLength || '?'}, paceCarIdxs=[${s.paceCarIdxs.join(',')}]`;
+  if (line !== lastSessionLine) post('diag', lastSessionLine = line);
+  logCars();
+}
+
+// Моделі сесії й довжини, з якими рахується перекриття. Лише коли щось змінилось.
+function logCars() {
+  if (!carPaths.size) return;
+  const text = (path) => {
+    const c = core.describeCar(path, cfg);
+    return `${c.path ?? 'model unknown'} ${c.length.toFixed(2)} m${c.known ? '' : ' (from settings)'}`;
+  };
+  const others = [...new Set([...carPaths].filter(([idx]) => !paceCarIdxSet.has(idx)).map(([, path]) => path))].sort();
+  const line = `[cars] yours: ${text(carPaths.get(playerIdx))} | in session: ${others.map(text).join(', ')}`;
+  if (line !== lastCarsLine) post('diag', lastCarsLine = line);
 }
 
 function post(type, payload) {
@@ -95,10 +123,12 @@ parentPort.on('message', (msg) => {
   if (msg.type === 'config' && msg.payload && typeof msg.payload === 'object') {
     cfg = {
       carLength: msg.payload.carLength || core.FALLBACK_CAR_LENGTH,
+      carLengthByModel: msg.payload.carLengthByModel,
       searchRangeFactor: msg.payload.searchRangeFactor || core.FALLBACK_SEARCH_FACTOR,
       showDriverCount: msg.payload.showDriverCount,
       diagnosticLogs: msg.payload.diagnosticLogs,
     };
+    logCars();
     return;
   }
   if (msg.type === 'shutdown') {
@@ -191,6 +221,7 @@ function onMiss(now) {
     lastSessionNum = null;
     sessionShim = null;
     paceCarIdxSet = new Set();
+    carPaths = new Map();
     reader.reset();
     post('telemetry', { connected: false });
   }
@@ -225,6 +256,7 @@ function onFrame(now) {
   if (now - rate.at >= RATE_LOG_MS) logRate(now);
 
   const { values: v, allFields } = reader.read();
+  playerIdx = v.PlayerCarIdx ?? v.CamCarIdx;
 
   if (!loggedFields && allFields) {
     loggedFields = true;
@@ -238,14 +270,16 @@ function onFrame(now) {
     // Скидаємо sideAttr при зміні сесії: carIdx-маппінг між сесіями невалідний.
     core.resetForNewSession(state);
     lastSessionNum = v.SessionNum;
-    readSession();
+    readSession(now);
   } else if (!sessionShim && framesReceivedCount % SESSION_RETRY_FRAMES === 0) {
-    readSession();
+    readSession(now);
+  } else if (now - sessionReadAt >= (unknownNear ? SESSION_UNKNOWN_MS : SESSION_REREAD_MS) && irsdk.currDataVersion !== sessionVersion) {
+    readSession(now);
   }
 
   // Спредуємо paceCarIdxSet у v — підхоплюється computeDriverCount,
   // який виключає pace-car зі загального лічильника учасників.
-  const vWithPace = { ...v, paceCarIdxSet };
+  const vWithPace = { ...v, paceCarIdxSet, carPaths };
 
   if (v.CarLeftRight !== lastLR) {
     post('diag', `[lr] ${lastLR} -> ${v.CarLeftRight} (frame ${framesReceivedCount})`);
@@ -260,6 +294,7 @@ function onFrame(now) {
   // останній стан.
   const payload = core.process({ values: vWithPace }, sessionShim, state, cfg)
     || blankPayload(cfg.showDriverCount === false ? null : core.computeDriverCount(vWithPace));
+  unknownNear = !!payload.cars?.near && payload.cars.near.path === null;
   post('telemetry', { ...payload, frameGapMs });
 }
 

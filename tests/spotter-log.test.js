@@ -36,3 +36,8 @@ test('після reset лог починається заново', () => {
   log.reset();
   assert.equal(log.update(left, 1).at(-1), 'bars: left 60% from top, +1.88 m');
 });
+
+test('моделі й довжини двох машин видно в рядку бара', () => {
+  const cars = { own: { path: 'a', length: 4.2, known: true }, near: null, left: { path: 'bmwm4gt3', length: 5, known: true }, right: null };
+  assert.equal(createSpotterLog().update({ ...left, cars }, 0).at(-1), 'bars: left 60% from top, +1.88 m, bmwm4gt3 5.00 m, empty at 4.60 m');
+});

@@ -150,7 +150,7 @@ app.whenReady().then(async () => {
   const combo = 'Control+Shift+H';
   assert.equal(globalShortcut.isRegistered(combo), true);
   const clickAll = (ids) => inSettings(`for (const id of ${JSON.stringify(ids)}) document.getElementById(id).click()`);
-  const switches = ['showDriverCount', 'twoCarPulse', 'hotkeyToggle', 'hotkeySettings', 'hotkeyQuit', 'checkUpdates', 'telemetryDiag', 'diagnosticLogs'];
+  const switches = ['showDriverCount', 'twoCarPulse', 'carLengthByModel', 'hotkeyToggle', 'hotkeySettings', 'hotkeyQuit', 'checkUpdates', 'telemetryDiag', 'diagnosticLogs'];
   await clickAll(switches);
   await until('hotkey off', () => !globalShortcut.isRegistered(combo));
   await sleep(300);

@@ -31,11 +31,12 @@ More detail: `docs/architecture.md`, `docs/features.md`, `docs/release-flow.md`,
 - `lib/link.js`: live, stale or lost, by the time since the last frame.
 - `lib/frame-reader.js`: reads only the variables in `FIELDS`. A new iRSDK variable goes there (arrays also into `ARRAY_FIELDS`), or it is `undefined`.
 - `lib/telemetry-core.js`: facade over `detection.js`, `state.js`, `process.js`, `session.js`.
+- `lib/car-lengths.js`: length by `CarPath`, each with a source. No source or conflicting ones: leave the model out, `carLength` from settings is used.
 - `lib/spotter-log.js`: what the bars showed, in words, for the log. It repeats the fill rules of `renderer/overlay.js`.
 - `lib/overlay-key.js`: `main.js` sends a frame to the overlay only when this key changes. A new drawn value must be added to the key.
 
 **Overlap and sides** (`lib/process.js`)
-- `overlap = clamp01(1 - |delta| / carLength)`; `delta` = wrapped `CarIdxLapDistPct` difference × track length. It sets the fill height.
+- `overlap = clamp01(1 - |delta| / reach)`; `reach` = half the sum of the two car lengths; `delta` = wrapped `CarIdxLapDistPct` difference × track length. It sets the fill height.
 - The sign of `delta` anchors the fill: top if the other car is ahead, bottom if behind.
 - Unknown track length: the side still shows, with an empty fill. Never guess a length.
 - iRSDK has no lateral position, only `CarLeftRight`. The state keeps `sideAttr.{leftIdx, rightIdx}`: one side takes the nearest car; 3-wide keeps the car that already had a side and gives the other one the second nearest. With no history the sides cannot be known: `sidesUnknown` is set and both bars are striped. Never guess a side.

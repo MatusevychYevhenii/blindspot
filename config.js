@@ -25,7 +25,8 @@ const DEFAULTS = {
   hideWhenClear: true, // ховати бари коли CarLeftRight = clear
 
   // Детекція
-  carLength: 4.7,         // метри
+  carLengthByModel: true, // довжина з таблиці lib/car-lengths.js за моделлю машини
+  carLength: 4.7,         // метри: коли моделі немає в таблиці або carLengthByModel вимкнено
   searchRangeFactor: 1.5, // у скількох довжинах машини шукати сусіда
 
   // Водії
@@ -70,6 +71,10 @@ function load() {
       const filtered = {};
       for (const k of Object.keys(raw)) {
         if (Object.prototype.hasOwnProperty.call(DEFAULTS, k)) filtered[k] = raw[k];
+      }
+      // Довжина, яку поставили рукою до появи таблиці, і далі діє для всіх машин.
+      if (!('carLengthByModel' in filtered) && 'carLength' in filtered && filtered.carLength !== DEFAULTS.carLength) {
+        filtered.carLengthByModel = false;
       }
       cache = { ...DEFAULTS, ...filtered };
     } else {

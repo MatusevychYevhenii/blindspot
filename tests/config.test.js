@@ -356,3 +356,23 @@ test('вимикачі: вимкнене лишається вимкненим �
     assert.equal(config.init(dir).hotkeyQuit, false);
   } finally { cleanup(dir); }
 });
+
+// ---------- carLengthByModel: довжина, поставлена рукою, лишається чинною ----------
+
+test('load(): своя carLength зі старого config.json вимикає таблицю, стандартна — ні', () => {
+  const cases = [
+    [{ carLength: 5.2 }, false, 5.2],
+    [{ carLength: 4.7 }, true, 4.7],
+    [{ color: '#abc123' }, true, 4.7],
+    [{ carLength: 5.2, carLengthByModel: true }, true, 5.2], // вибір уже зроблено в налаштуваннях
+    [{ carLength: 4.7, carLengthByModel: false }, false, 4.7],
+  ];
+  for (const [file, byModel, length] of cases) {
+    const dir = tmpDir();
+    try {
+      writeConfig(dir, file);
+      const c = config.init(dir);
+      assert.deepEqual([c.carLengthByModel, c.carLength], [byModel, length], JSON.stringify(file));
+    } finally { cleanup(dir); }
+  }
+});

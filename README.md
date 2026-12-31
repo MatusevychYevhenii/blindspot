@@ -19,9 +19,9 @@ Use **borderless** display mode in iRacing. Exclusive fullscreen is not supporte
 
 Blindspot stays in the system tray. Click the icon for settings; right-click to hide the overlay or quit.
 
-## Set your car length
+## Car length
 
-Set **Settings → Точність перекриття → Довжина машини** for your car class. The overlap is calculated from it. Rough values: F4 4.4 m, GT3 4.7 m (default), LMP 5.0 m, NASCAR 5.3 m.
+The overlap uses the length of your car and of the car alongside, looked up by model in [`lib/car-lengths.js`](lib/car-lengths.js) (101 models, each with a source, mostly iRacing's own manuals). A model that is not in the table uses the length from **Settings → Точність перекриття** (4.7 m by default). To use one length for every car, turn off «Довжина за моделлю машини» there.
 
 ## Hotkeys
 

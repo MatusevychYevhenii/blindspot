@@ -17,6 +17,8 @@
 - [ ] Car left, then car right: correct side; fill at the top when it is ahead, bottom when behind, height matching the view.
 - [ ] On track, settings → «Кадрів за секунду» is 58-60.
 - [ ] The bar follows the other car with no visible lag or jitter.
+- [ ] `irsdk-diagnostics` has a `[cars]` line with your model and length. In settings, the live data block shows both lengths.
+- [ ] A slow pass of the same model, then of another one: the bar empties when the bumpers separate. `spotter-events`: the first and last distance of each event is close to its "empty at".
 - [ ] 3-wide after one car was alongside alone: both bars, different fills, sides not swapped.
 - [ ] 3-wide at once (race start): striped bars, then normal ones when a car leaves.
 - [ ] Joining a session and getting in the car: no short disconnect in `irsdk-diagnostics`.

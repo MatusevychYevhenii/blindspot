@@ -1,9 +1,9 @@
 // Імітує iRacing: shared memory + event з тією ж розкладкою, що irsdk_defines.h.
-// Фаза A: два затики потоку, 120 мс на початку і 700 мс у кінці (iRacing живий). 60 машин, траса 6.93 км, суперник ліворуч на +1.411 м (overlap 70%),
+// Фаза A: два затики потоку, 120 мс на початку і 700 мс у кінці (iRacing живий). 60 машин, траса 6.93 км, суперник ліворуч на +1.411 м, його модель з'являється на 2-й секунді,
 //         гравець перетинає старт/фініш. Session string оновлюється щосекунди.
 // Пауза:  iRacing «закрито».
 // Фаза B: інша машина (інші індекси й розмір буфера), 3.20 км, суперник праворуч
-//         на -2.35 м (50%), ім'я пілота ламає YAML.
+//         на -2.35 м, моделі немає в таблиці, ім'я пілота ламає YAML.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -60,7 +60,8 @@ public class FakeSim
         }
     }
 
-    void Session(string km, string badName)
+    // Гравець (3) і суперник (5) — різні моделі; порожній rival = пілот щойно зайшов, моделі ще немає.
+    void Session(string km, string badName, string rival)
     {
         StringBuilder s = new StringBuilder("---\nWeekendInfo:\n TrackName: fake\n TrackLength: " + km + " km\nSessionInfo:\n Sessions:\n");
         for (int k = 0; k < 3; k++)
@@ -75,21 +76,21 @@ public class FakeSim
         s.Append("DriverInfo:\n DriverCarIdx: 3\n PaceCarIdx: 0\n Drivers:\n");
         for (int i = 0; i < 60; i++)
         {
-            s.Append(" - CarIdx: " + i + "\n   UserName: " + (i == 7 ? badName : "Driver " + i) + "\n   CarIsPaceCar: " + (i == 0 ? 1 : 0) + "\n");
+            s.Append(" - CarIdx: " + i + "\n   UserName: " + (i == 7 ? badName : "Driver " + i) + "\n   CarPath: " + (i == 3 ? "mx5 mx52016" : i == 5 ? rival : i % 2 == 0 ? "bmwm4gt3" : "not in the table") + "\n   CarIsPaceCar: " + (i == 0 ? 1 : 0) + "\n");
             for (int j = 0; j < 42; j++) s.Append("   Field" + j + ": some value " + j + "\n");
         }
         PutString(SessionOffset, s.ToString(), SessionLen);
         mem.Write(12, ++sessionUpdate);
     }
 
-    void Phase(bool second, double seconds, double trackM, double deltaM, int leftRight, string badName)
+    void Phase(bool second, double seconds, double trackM, double deltaM, int leftRight, string badName, string rival, string lateRival)
     {
         string km = (trackM / 1000).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
         Layout(second);
         mem.Write(0, 2); mem.Write(8, 60); mem.Write(16, SessionLen); mem.Write(20, SessionOffset);
         mem.Write(24, vars.Count); mem.Write(28, 112); mem.Write(32, 3); mem.Write(36, bufLen);
         for (int b = 0; b < 3; b++) { mem.Write(48 + b * 16, 0); mem.Write(52 + b * 16, BufOffset + b * BufStride); }
-        Session(km, badName);
+        Session(km, badName, rival);
         mem.Write(4, 1);
 
         Dictionary<string, Var> by = new Dictionary<string, Var>();
@@ -100,7 +101,7 @@ public class FakeSim
             while (sw.Elapsed.TotalMilliseconds < tick * 1000.0 / 60) Thread.Sleep(1);
             if (!second && tick == 60) Thread.Sleep(120);
             if (!second && tick == 460) Thread.Sleep(700);
-            if (tick % 60 == 0) Session(km, badName);
+            if (tick % 60 == 0) Session(km, badName, tick < 120 ? rival : lateRival);
             int buf = tick % 3;
             long at = BufOffset + buf * BufStride;
             double me = (0.9995 + 60.0 * tick / 60 / trackM) % 1.0;
@@ -134,9 +135,9 @@ public class FakeSim
         using (sim.ev = new EventWaitHandle(stuckEvent, stuckEvent ? EventResetMode.ManualReset : EventResetMode.AutoReset, "Local\\IRSDKDataValidEvent"))
         {
             Console.WriteLine("ready");
-            sim.Phase(false, 9, 6930, 1.411, 2, "Driver 7");
+            sim.Phase(false, 9, 6930, 1.411, 2, "Driver 7", "", "bmwm4gt3");
             Thread.Sleep(1000);
-            sim.Phase(true, 3, 3200, -2.35, 3, "\"Bad\" name: @x {");
+            sim.Phase(true, 3, 3200, -2.35, 3, "\"Bad\" name: @x {", "not in the table", "not in the table");
             Thread.Sleep(500);
         }
     }

@@ -23,7 +23,7 @@ const SLIDER_FIELDS = [
 ];
 
 const CHECKBOX_FIELDS = [
-  'hideWhenClear', 'showDriverCount', 'twoCarPulse',
+  'hideWhenClear', 'showDriverCount', 'twoCarPulse', 'carLengthByModel',
   'hotkeyToggle', 'hotkeySettings', 'hotkeyQuit', 'checkUpdates', 'telemetryDiag', 'diagnosticLogs',
 ];
 
@@ -165,6 +165,9 @@ function initTelemetryDiag() {
       data.deltaMeters != null
         ? `${data.deltaMeters > 0 ? '+' : ''}${data.deltaMeters.toFixed(2)} м`
         : '—';
+    // «з налаштувань» = моделі немає в таблиці або таблицю вимкнено.
+    const len = (car) => car ? `${car.length.toFixed(2)} м${car.known ? '' : ' (з налаштувань)'}` : '—';
+    $('diagLengths').textContent = data.cars ? `${len(data.cars.own)} / ${len(data.cars.near)}` : '—';
     $('diagOverlap').textContent =
       data.overlap != null ? `${Math.round(data.overlap * 100)}%` : '—';
   });
@@ -210,6 +213,10 @@ function fillForm(c) {
 // Ховає те, що вимкнено перемикачем.
 function applyFeatureUI(c) {
   $('driverCountBody').disabled = !c.showDriverCount;
+  $('carLengthLabel').textContent = c.carLengthByModel ? 'Довжина, якщо модель невідома' : 'Довжина всіх машин';
+  $('carLengthHint').textContent = c.carLengthByModel
+    ? 'Довжину твоєї машини і машини поруч Blindspot бере з таблиці. Бар порожній, коли бампери розійшлися.'
+    : 'Від довжини залежить, наскільки заповнюється бар. GT3 ≈ 4,7 м, LMP ≈ 5,0 м, NASCAR ≈ 5,3 м.';
   drawPreview(c);
   $('diagBody').classList.toggle('hidden', !c.telemetryDiag);
 }

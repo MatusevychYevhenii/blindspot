@@ -63,9 +63,18 @@ sim.on('exit', async (code) => {
   console.log(diag.join('\n'));
   // Перехід через старт/фініш, float32 і native-читання: похибка до 1%.
   const near = (list, key, want) => list.every((x) => Math.abs(x[key] - want) < 0.01);
-  assert.ok(left.length > 300 && near(left, 'overlapLeft', 0.7), 'phase A: 70% on the left');
+  // Довжини: гравець і суперник з таблиці, невідома модель — carLength (4.7 м).
+  const { carLengthFor } = require(path.join(root, 'lib/car-lengths'));
+  const own = carLengthFor('mx5 mx52016');
+  const fill = (metres, other) => 1 - metres / ((own + other) / 2);
+  const early = left.filter((x) => !x.cars.left.known);
+  const later = left.filter((x) => x.cars.left.known);
+  assert.ok(early.length > 60 && early.length < 270 && near(early, 'overlapLeft', fill(1.411, 4.7)), `phase A: length from settings until the model is known, ${early.length} frames`);
+  assert.ok(later.length > 200 && near(later, 'overlapLeft', fill(1.411, carLengthFor('bmwm4gt3'))), 'phase A: both lengths from the table');
+  assert.ok(diag.some((d) => d.startsWith('[cars] yours: mx5 mx52016') && d.includes('bmwm4gt3') && d.includes('not in the table 4.70 m (from settings)')), 'models and lengths are in the log');
+  assert.ok(diag.filter((d) => /^\[(cars|session)\]/.test(d)).length < 10, 'session lines are logged only when they change');
   assert.ok(left.every((x) => x.phaseLeft === 1 && !x.hasRight), 'phase A: car ahead, left only');
-  assert.ok(right.length > 100 && near(right, 'overlapRight', 0.5), 'phase B: 50% on the right');
+  assert.ok(right.length > 100 && near(right, 'overlapRight', fill(2.35, 4.7)), 'phase B: unknown model on the right');
   assert.ok(right.every((x) => x.phaseRight === -1 && !x.hasLeft), 'phase B: car behind, right only');
   assert.equal(right.at(-1).driverCount.total, 59, 'pace car excluded');
   const lastLeft = p.lastIndexOf(left.at(-1));

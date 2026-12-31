@@ -108,7 +108,11 @@
       <details>
         <summary>Точність перекриття</summary>
         <label class="row">
-          <span>Довжина машини</span>
+          <span>Довжина за моделлю машини</span>
+          <input type="checkbox" class="switch" id="carLengthByModel" />
+        </label>
+        <label class="row">
+          <span id="carLengthLabel">Довжина машини</span>
           <input type="range" id="carLength" min="3.5" max="6.5" step="0.1" />
           <output id="carLengthOut"></output>
         </label>
@@ -117,7 +121,7 @@
           <input type="range" id="searchRangeFactor" min="1.0" max="3.0" step="0.1" />
           <output id="searchRangeFactorOut"></output>
         </label>
-        <p class="hint">Від довжини залежить, наскільки заповнюється бар. GT3 ≈ 4,7 м, формула ≈ 4,4 м, LMP ≈ 5,0 м, NASCAR ≈ 5,3 м.</p>
+        <p class="hint" id="carLengthHint"></p>
       </details>
     </section>
 
@@ -203,6 +207,7 @@
         <div class="row"><span>З'єднання</span><output class="wide" id="diagConnected">не підключено</output></div>
         <div class="row"><span>Сигнал спотера</span><output class="wide" id="diagLR">—</output></div>
         <div class="row"><span>Найближча машина</span><output class="wide" id="diagNeighbor">—</output></div>
+        <div class="row"><span>Довжина: твоя / поруч</span><output class="wide" id="diagLengths">—</output></div>
         <div class="row"><span>Перекриття</span><output class="wide" id="diagOverlap">—</output></div>
         <div class="row"><span>Кадрів за секунду</span><output class="wide" id="diagRate">—</output></div>
         <div class="row"><span>Отримано кадрів</span><output class="wide" id="diagTicks">0</output></div>

@@ -6,7 +6,7 @@ What a maintainer needs beyond `CLAUDE.md`.
 
 | Direction | `type` | `payload` |
 |---|---|---|
-| main → worker | `config` | `carLength`, `searchRangeFactor`, `showDriverCount`, `diagnosticLogs` |
+| main → worker | `config` | `carLength`, `carLengthByModel`, `searchRangeFactor`, `showDriverCount`, `diagnosticLogs` |
 | main → worker | `shutdown` | none |
 | worker → main | `telemetry` | frame, blank frame with `stale: true`, or `{ connected: false }` |
 | worker → main | `diag` | log line |
@@ -38,13 +38,13 @@ On quit, `will-quit` is held until the worker exits, 1 s at most.
 
 ## Per-frame processing
 
-- Candidates: up to two cars within `carLength * searchRangeFactor` metres. Cars on pit road, in a pit stall, approaching the pits or not in the world are skipped; off-track cars count.
+- Candidates: up to two cars within `searchRangeFactor` times half the sum of the two car lengths. Cars on pit road, in a pit stall, approaching the pits or not in the world are skipped; off-track cars count.
 - The player is `PlayerCarIdx`, with `CamCarIdx` only as a fallback when it is missing.
 - If the player is not in the frame arrays, the worker sends a blank frame so no old bar stays on screen.
 - The same poll error is logged once, and the bars are blanked.
 - The loop has no timer: `waitForData(16)` returns when iRacing signals a frame, then `setImmediate` lets config and shutdown messages in. While disconnected it waits 100 ms at a time. A frame found before the wait leaves its signal behind, so the next call returns at once with nothing: the loop retries immediately, and pauses 4 ms only if that repeats.
 - With no frames, a heartbeat goes out once a second.
-- Session string (`TrackLength`, pace car indices) is read when `SessionNum` changes, after a reconnect, and every 60 frames while the track length is still unknown.
+- Session string (`TrackLength`, pace car indices, `CarPath` of each driver) is read when `SessionNum` changes, after a reconnect, and every 60 frames while the track length is still unknown. When iRacing updates it, it is read again at most every 10 s, or every 1 s while the nearest car has no model.
 - `frame-reader.js` does a full read on the first frame, on a new connection or when the variable layout changes (another car). It only asks for variables that exist: a missing one crashes the native module.
 - `closingRate`, `sideTime`, `threeWide` and `resetForNewCar()` are computed or exported but nothing draws or calls them in the app (some go to logs or tests only).
 

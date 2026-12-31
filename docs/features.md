@@ -13,12 +13,17 @@ A bar appears on the side where iRacing's `CarLeftRight` reports a car. A light 
 | `barInset` | `132` px | distance from the screen edge |
 | `borderRadius` | `8` | corners |
 | `borderColor`, `borderOpacity` | `#5a6a7a`, `0.25` | outline |
-| `carLength` | `4.7` m (3.5–6.5) | used for the overlap |
+| `carLengthByModel` | `true` | length of each car from the table in `lib/car-lengths.js` |
+| `carLength` | `4.7` m (3.5–6.5) | length of a model that is not in the table, or of every car when `carLengthByModel` is off |
 | `searchRangeFactor` | `1.5` (1.0–3.0) | search distance in car lengths |
+
+The bar is empty when the cars are half the sum of their lengths apart. An old config with a `carLength` other than 4.7 starts with `carLengthByModel` off, so a length set by hand keeps working.
 
 Limits:
 - If iRacing does not report a car alongside, there is no bar.
-- One car length for everyone. A wrong value skews the fill: two 5.6 m cars 2.5 m apart show 47% instead of 55%.
+- iRacing's telemetry has no car dimensions. The table holds published lengths, which may differ from the 3D model by a few centimetres, and sources differ on whether a splitter or wing counts.
+- Which point of a car `CarIdxLapDistPct` refers to is not documented. Between two cars of the same model it cancels out; between different models it can shift the bar by an unknown amount. Another overlay's recordings of two MX-5s put the spotter's own "alongside" edge within 0.25 m of one car length.
+- A driver who joins or changes car mid-session: the previous length, or the one from settings, is used for up to 10 s.
 - 3-wide formed with no car alongside before it: iRacing does not say which car is on which side, so both bars are full height and striped, with no overlap amount, until one car leaves.
 - Two cars on one side: the fill follows the nearer one.
 - Until the track length is known the bar is empty.
