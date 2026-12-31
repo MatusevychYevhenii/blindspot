@@ -11,7 +11,7 @@ More detail: `docs/architecture.md`, `docs/features.md`, `docs/release-flow.md`,
 - `npm test`: unit tests (`node --test`). One test: `node --test --test-name-pattern="<name>" tests/telemetry.test.js`.
 - `npm run lint`: ESLint flat config (`eslint.config.mjs`).
 - `npm run build`: local NSIS installer, never publishes.
-- `tests/e2e/`: Windows-only checks that `ci.yml` runs on pull requests.
+- `tests/e2e/`: Windows-only checks that `ci.yml` runs on pull requests or by hand on any branch.
 - `postinstall` runs `electron-builder install-app-deps`, which only matters on Windows.
 
 ## Architecture
